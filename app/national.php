@@ -5,6 +5,7 @@ declare(strict_types=1);
 function nsEnsureSchema(): void
 {
     global $db, $mysql;
+    smSchema();
     $idType = $mysql ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $db->exec("CREATE TABLE IF NOT EXISTS site_stations (
         id $idType, code VARCHAR(60) UNIQUE NOT NULL, name VARCHAR(100) NOT NULL,
@@ -53,6 +54,8 @@ function nsStations(bool $includeDisabled = false): array
 function nsLabel(array $station): string { return $station['code'] === 'cn' ? $station['name'] : $station['name'].'分站'; }
 function nsMemberStation(): int
 {
+    $officer=smOfficer();
+    if($officer)return (int)$officer['station_id'];
     $user = me();
     return $user ? (int)q('SELECT station_id FROM station_memberships WHERE user_id=?', [$user['id']])->fetchColumn() : 0;
 }
@@ -91,7 +94,7 @@ function nsPageInit(string $page): void
         if (!admin()) {
             $station = nsStation(nsMemberStation());
             $tab = $_GET['tab'] ?? 'content';
-            if ($page === 'admin' && !in_array($tab, ['overview','content','pending','video'], true)) {
+            if ($page === 'admin' && !in_array($tab, array_merge(['overview','content','pending','video'],smOfficer()?['media']:[]), true)) {
                 http_response_code(403); exit('该设置仅由总站管理员管理');
             }
             if ($page === 'edit' && (int)($_GET['id'] ?? 0) && !nsCanEditArticle((int)$_GET['id'])) {
@@ -186,6 +189,7 @@ function nsAdminMetric(string $kind): int
 function nsAdminAction(string $action): bool
 {
     global $db;
+    if(smAction($action))return true;
     if (!in_array($action, ['station_save','station_member','station_assign'], true)) return false;
     requireAdmin();
     if ($action === 'station_save') {
@@ -208,6 +212,7 @@ function nsAdminAction(string $action): bool
         $uid=(int)post('member_user_id');$sid=(int)post('member_station_id');
         $user=q('SELECT id,role FROM users WHERE id=?',[$uid])->fetch();
         if (!$user || $user['role']==='admin') throw new InvalidArgumentException('请选择普通注册账号，总站管理员无需另行分配');
+        if(q('SELECT user_id FROM station_officers WHERE user_id=?',[$uid])->fetch())throw new InvalidArgumentException('请在分站负责人配置中管理该账号');
         if ($sid && (!nsStation($sid) || $sid===nsMainId())) throw new InvalidArgumentException('请选择地区分站');
         $db->beginTransaction();
         q('DELETE FROM station_memberships WHERE user_id=?',[$uid]);
@@ -228,3 +233,4 @@ function nsAdminAction(string $action): bool
 }
 
 require_once __DIR__.'/national-views.php';
+require_once __DIR__.'/station-media.php';

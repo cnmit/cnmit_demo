@@ -54,7 +54,7 @@ function nsStationHeader(): void
     </section>
     <?php if($current['code']!=='cn'):?>
       <section class="ns-local-intro wrap" aria-label="分站介绍"><div><span class="badge"><?=e(nsLabel($current))?></span><p><?=e($current['intro'])?></p><?php if($current['contact']!==''):?><p class="muted">分站联系：<?=e($current['contact'])?></p><?php endif;?></div><div class="ns-local-count"><strong><?=nsPublicCount((int)$current['id'])?></strong><span>本地已发布文章</span></div></section>
-    <?php endif;
+    <?php endif; smPublic();
 }
 function nsEmptyState(): void
 {
@@ -69,8 +69,8 @@ function nsNationalFeed(): void
 }
 function nsAdminNav(): array
 {
-    if(!admin())return ['overview'=>'分站概览','content'=>'本地内容','pending'=>'待审稿件','video'=>'影像内容'];
-    $nav=['overview'=>'数据概览','content'=>'内容管理','pending'=>'投稿审核','stations'=>'全国分站','categories'=>'栏目管理','video'=>'视频管理','institutions'=>'机构认证','settings'=>'系统设置'];
+    if(!admin())return ['overview'=>'分站概览','content'=>'本地内容','pending'=>'待审稿件','video'=>'影像内容']+(smOfficer()?['media'=>'融媒体中心']:[]);
+    $nav=['overview'=>'数据概览','content'=>'内容管理','pending'=>'投稿审核','stations'=>'全国分站','media'=>'融媒体中心','categories'=>'栏目管理','video'=>'视频管理','institutions'=>'机构认证','settings'=>'系统设置'];
     if(function_exists('footerValue'))$nav['footer']='页脚设置';
     return $nav+['audit'=>'操作日志','chatgpt'=>'ChatGPT 内容接口'];
 }
@@ -132,6 +132,7 @@ function nsRenderStationsAdmin(): void
       <?php nsStationInput('分站标语','station_slogan',$s['slogan']);nsStationInput('分站公开联系方式','station_contact',$s['contact']);nsStationInput('排序（小数字优先）','sort_order',(string)$s['sort_order'],'number');?>
       <div class="field"><label for="ns-enabled">开放状态</label><select id="ns-enabled" name="enabled"><option value="1" <?=(int)$s['enabled']===1?'selected':''?>>开放</option><option value="0" <?=(int)$s['enabled']===0?'selected':''?>>停用</option></select></div><button class="btn">保存分站设置</button> <a href="<?=e(u('admin',['tab'=>'stations','station'=>'cn']))?>">新增分站</a>
     </form>
+    <?php smOfficerForm($s);?>
     <form method="post" class="form"><?=csrf()?><input type="hidden" name="action" value="station_member"><h3>分配现有账号为分站编辑</h3><p class="muted">分站编辑仅管理本分站稿件，可保存草稿或提交总站审核；不能访问系统设置、分站授权或发布其他分站文章。</p>
       <div class="field"><label for="ns-user">注册账号</label><select id="ns-user" name="member_user_id" required><option value="">选择账号</option><?php foreach(q("SELECT id,username FROM users WHERE role<>'admin' ORDER BY id")->fetchAll() as $u):?><option value="<?=(int)$u['id']?>"><?=e($u['username'])?></option><?php endforeach;?></select></div>
       <div class="field"><label for="ns-member-station">负责分站</label><select id="ns-member-station" name="member_station_id"><option value="0">撤销分站编辑分工</option><?php foreach($stations as $row):if($row['code']==='cn')continue;?><option value="<?=(int)$row['id']?>"><?=e(nsLabel($row))?></option><?php endforeach;?></select></div><button class="btn">保存编辑分工</button>

@@ -50,7 +50,7 @@ def run():
         before = {name: ((site / name).read_bytes(), (site / name).stat().st_uid,
                          (site / name).stat().st_gid, stat.S_IMODE((site / name).stat().st_mode)) for name in EXISTING}
         command = [args.php, str(ROOT / 'tools/upgrade-national.php'), str(site)]
-        result = subprocess.run(command, capture_output=True, text=True)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         assert result.returncode == 0, result.stdout + result.stderr
         assert 'NATIONAL_INSTALLED' in result.stdout
         for name, (_, uid, gid, mode) in before.items():
@@ -64,11 +64,11 @@ def run():
         assert (site / 'app/runtime.php').read_text() == '<?php /* PRIVATE_CONFIG_SENTINEL */'
         assert (site / 'data/keep.txt').read_text() == 'DATA_SENTINEL'
         assert json.loads(schema_file.read_text())['servers'][0]['url'] == 'https://cn.315credit.org'
-        assert 'NATIONAL_ALREADY_APPLIED' in subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        assert 'NATIONAL_ALREADY_APPLIED' in subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=True).stdout
         backup = next((site / 'data/upgrade-backups').glob('national-*'))
         metadata = json.loads((backup / 'metadata.json').read_text())
         assert metadata['app/bootstrap.php']['uid'] == before['app/bootstrap.php'][1]
-        subprocess.run([args.php, str(ROOT / 'tools/rollback-national.php'), str(site), str(backup)], capture_output=True, check=True)
+        subprocess.run([args.php, str(ROOT / 'tools/rollback-national.php'), str(site), str(backup)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
         for name, (content, uid, gid, mode) in before.items():
             path = site / name
             st = path.stat()
@@ -77,7 +77,7 @@ def run():
         assert all(not (site / name).exists() for name in ADDED)
         index.write_text(index.read_text().replace('function articleFields', 'function incompatibleArticleFields'))
         guarded = {name: (site / name).read_bytes() for name in EXISTING}
-        assert subprocess.run(command, capture_output=True).returncode != 0
+        assert subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode != 0
         assert all((site / name).read_bytes() == content for name, content in guarded.items())
         assert all(not (site / name).exists() for name in ADDED)
         print('PASS installer: owner/group/0600 modes, footer/private config/data preserved, idempotence, byte-for-byte rollback and incompatible-source guard')

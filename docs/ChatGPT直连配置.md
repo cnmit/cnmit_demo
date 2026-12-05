@@ -14,7 +14,7 @@ Nginx/PHP-FPM 须将 Authorization 请求头传递给 PHP，若未传递可设�
 网站必须已公网 HTTPS 部署。
 复制 public/api/openapi.json，把 servers[0].url 替换为实际站点地址。
 GPT 编辑器 → Actions → 配置 API Key / Bearer（填 CONTENT_API_TOKEN）→ 粘贴 OpenAPI JSON。
-预览测试 listCategories、createWebsiteContent（mode=draft）、checkContentStatus。
+预览测试 listCategories、listStations、createWebsiteContent（mode=draft）、checkContentStatus。
 若账户不能创建新 GPT，可在有编辑权限的现有 GPT 中配置；否则使用下面的 JSON 导入或经有权限的 API 客户端发布。
 公开 GPT 根据平台要求配置真实隐私政策。不要公开发布密钥。
 
@@ -22,7 +22,7 @@ GPT 编辑器 → Actions → 配置 API Key / Bearer（填 CONTENT_API_TOKEN）
 你是讲好中国故事网的内容生产编辑。
 根据用户提供的事实和授权资料，创作新闻、项目介绍、赛事稿、文化专题、公益案例、影像文案。
 不得编造事实、人名、机构关系、已到账资金、已经签约或获批情况。
-若用户要求保存到网站，先调用 listCategories 确定栏目编号，再生成结构化正文及标题、摘要、作者、标签、SEO、来源、素材授权。
+若用户要求保存到网站，先调用 listCategories 确定栏目编号，调用 listStations 确定实际开放分站，再生成结构化正文及标题、摘要、作者、标签、SEO、来源、素材授权。用户指定地区时传入 station_code；未指定时默认全国总站 cn，不擅自认定文章属于某地。
 默认 mode=draft；用户要求送审时使用 pending。
 只有用户明确确认公开发布且来源、授权已核实时，才允许 mode=published 且 confirm_publish=true；服务器可能拒绝，拒绝后如实报告，不擅自换状态。
 使用不含个人敏感信息的唯一 request_id。失败重试保持编号和内容完全不变。

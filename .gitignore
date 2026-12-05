@@ -1,2 +1,7 @@
 data/*.sqlite*
 .env
+app/runtime.php
+app/*.local.php
+data/upgrade-backups/
+data/*.sql
+*.national-next

@@ -1,295 +1,333 @@
 {
-  "openapi": "3.1.0",
-  "info": {
-    "title": "讲好中国故事网内容发布 API",
-    "version": "3.0.0",
-    "description": "创建网站内容、查询栏目和投递结果。默认草稿，公开发布需确认。"
-  },
-  "servers": [
-    {
-      "url": "https://YOUR-WEBSITE.example"
-    }
-  ],
-  "security": [
-    {
-      "bearerAuth": []
-    }
-  ],
-  "paths": {
-    "/api/categories.php": {
-      "get": {
-        "operationId": "listCategories",
-        "description": "查询网站最新栏目编号",
-        "responses": {
-          "200": {
-            "description": "栏目列表",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "未授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        }
-      }
+    "openapi": "3.1.0",
+    "info": {
+        "title": "讲好中国故事网内容发布 API",
+        "version": "5.0.0",
+        "description": "全国分站内容投递接口。先查询栏目与分站，再指定 station_code 投递；默认草稿，由总站审核发布。"
     },
-    "/api/create.php": {
-      "post": {
-        "operationId": "createWebsiteContent",
-        "description": "创建草稿、提交审核或在明确授权后直接公开发布。每次新内容使用唯一请求编号，失败重试复用编号。",
-        "x-openai-isConsequential": true,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "request_id",
-                  "category_id",
-                  "title",
-                  "author",
-                  "body"
-                ],
-                "properties": {
-                  "request_id": {
-                    "type": "string",
-                    "description": "唯一请求编号，重试必须沿用原编号",
-                    "minLength": 8,
-                    "maxLength": 100,
-                    "pattern": "^[A-Za-z0-9_-]+$"
-                  },
-                  "title": {
-                    "type": "string",
-                    "description": "文章标题"
-                  },
-                  "author": {
-                    "type": "string",
-                    "description": "作者或机构"
-                  },
-                  "summary": {
-                    "type": "string",
-                    "description": "摘要，省略时规则自动提取"
-                  },
-                  "body": {
-                    "type": "string",
-                    "description": "纯文本正文，不编造事实"
-                  },
-                  "cover": {
-                    "type": "string",
-                    "description": "HTTP/HTTPS 图片链接或空字符串"
-                  },
-                  "video": {
-                    "type": "string",
-                    "description": "HTTP/HTTPS 视频链接或空字符串"
-                  },
-                  "tags": {
-                    "type": "string",
-                    "description": "逗号分隔标签"
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "真实内容来源，未核实时标记待核实"
-                  },
-                  "rights": {
-                    "type": "string",
-                    "description": "素材授权说明，未核实时标记待核实"
-                  },
-                  "seo_title": {
-                    "type": "string",
-                    "description": "SEO 标题"
-                  },
-                  "seo_description": {
-                    "type": "string",
-                    "description": "SEO 描述"
-                  },
-                  "category_id": {
-                    "type": "integer",
-                    "description": "通过 listCategories 获取的栏目编号"
-                  },
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "draft",
-                      "pending",
-                      "published"
-                    ],
-                    "default": "draft",
-                    "description": "默认保存草稿，直接公开发布需用户明确确认和服务器授权"
-                  },
-                  "confirm_publish": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "仅用户明确确认公开发布时设为 true"
-                  }
+    "servers": [
+        {
+            "url": "https://YOUR-WEBSITE.example"
+        }
+    ],
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "paths": {
+        "/api/categories.php": {
+            "get": {
+                "operationId": "listCategories",
+                "description": "查询网站最新栏目编号",
+                "responses": {
+                    "200": {
+                        "description": "栏目列表",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未授权",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    }
                 }
-              }
             }
-          }
         },
-        "responses": {
-          "200": {
-            "description": "重复请求返回原记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+        "/api/create.php": {
+            "post": {
+                "operationId": "createWebsiteContent",
+                "description": "创建草稿、提交审核或在明确授权后直接公开发布。每次新内容使用唯一请求编号，失败重试复用编号。",
+                "x-openai-isConsequential": true,
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "request_id",
+                                    "category_id",
+                                    "title",
+                                    "author",
+                                    "body"
+                                ],
+                                "properties": {
+                                    "request_id": {
+                                        "type": "string",
+                                        "description": "唯一请求编号，重试必须沿用原编号",
+                                        "minLength": 8,
+                                        "maxLength": 100,
+                                        "pattern": "^[A-Za-z0-9_-]+$"
+                                    },
+                                    "title": {
+                                        "type": "string",
+                                        "description": "文章标题"
+                                    },
+                                    "author": {
+                                        "type": "string",
+                                        "description": "作者或机构"
+                                    },
+                                    "summary": {
+                                        "type": "string",
+                                        "description": "摘要，省略时规则自动提取"
+                                    },
+                                    "body": {
+                                        "type": "string",
+                                        "description": "纯文本正文，不编造事实"
+                                    },
+                                    "cover": {
+                                        "type": "string",
+                                        "description": "HTTP/HTTPS 图片链接或空字符串"
+                                    },
+                                    "video": {
+                                        "type": "string",
+                                        "description": "HTTP/HTTPS 视频链接或空字符串"
+                                    },
+                                    "tags": {
+                                        "type": "string",
+                                        "description": "逗号分隔标签"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "description": "真实内容来源，未核实时标记待核实"
+                                    },
+                                    "rights": {
+                                        "type": "string",
+                                        "description": "素材授权说明，未核实时标记待核实"
+                                    },
+                                    "seo_title": {
+                                        "type": "string",
+                                        "description": "SEO 标题"
+                                    },
+                                    "seo_description": {
+                                        "type": "string",
+                                        "description": "SEO 描述"
+                                    },
+                                    "category_id": {
+                                        "type": "integer",
+                                        "description": "通过 listCategories 获取的栏目编号"
+                                    },
+                                    "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "draft",
+                                            "pending",
+                                            "published"
+                                        ],
+                                        "default": "draft",
+                                        "description": "默认保存草稿，直接公开发布需用户明确确认和服务器授权"
+                                    },
+                                    "confirm_publish": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "仅用户明确确认公开发布时设为 true"
+                                    },
+                                    "station_code": {
+                                        "type": "string",
+                                        "description": "listStations 返回的分站代码，如 beijing；省略时投递全国总站 cn。"
+                                    },
+                                    "station_id": {
+                                        "type": "integer",
+                                        "description": "可用分站编号代替代码；同时传入时必须与 station_code 一致。"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "重复请求返回原记录",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "创建成功",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "JSON错误",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未授权",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "发布未授权",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "请求编号冲突",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "字段错误",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "服务异常",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    }
                 }
-              }
             }
-          },
-          "201": {
-            "description": "创建成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+        },
+        "/api/status.php": {
+            "get": {
+                "operationId": "checkContentStatus",
+                "description": "查询请求编号对应文章的当前状态和链接",
+                "parameters": [
+                    {
+                        "name": "request_id",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "文章状态",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "记录不存在",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未授权",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    }
                 }
-              }
             }
-          },
-          "400": {
-            "description": "JSON错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+        },
+        "/api/stations.php": {
+            "get": {
+                "operationId": "listStations",
+                "description": "查询当前开放的全国总站和地区分站编号、代码、名称。地区代码以此接口返回为准。",
+                "responses": {
+                    "200": {
+                        "description": "栏目列表",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "未授权",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    }
                 }
-              }
             }
-          },
-          "401": {
-            "description": "未授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "发布未授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "请求编号冲突",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "服务异常",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
         }
-      }
     },
-    "/api/status.php": {
-      "get": {
-        "operationId": "checkContentStatus",
-        "description": "查询请求编号对应文章的当前状态和链接",
-        "parameters": [
-          {
-            "name": "request_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "文章状态",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "记录不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "未授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
         }
-      }
     }
-  },
-  "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer"
-      }
-    }
-  }
 }

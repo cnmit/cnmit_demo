@@ -8,7 +8,7 @@ $mysql=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
 if (!$mysql) {$db->exec('PRAGMA busy_timeout=5000');}
 function q(string $sql,array $args=[]): PDOStatement {global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
 function e($s): string{return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
-function u(string $page='home',array $args=[]): string{return 'index.php?'.http_build_query(['page'=>$page]+$args);}
+function u(string $page='home',array $args=[]): string{if(function_exists('nsUrlArgs'))$args=nsUrlArgs($page,$args);return 'index.php?'.http_build_query(['page'=>$page]+$args);}
 function go(string $page,array $args=[]): never{header('Location: '.u($page,$args));exit;}
 function csrf(): string {return '<input type="hidden" name="csrf" value="'.e($_SESSION['csrf']??=bin2hex(random_bytes(32))).'">';}
 function verify(): void {if(!isset($_SESSION['csrf'])||!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('请求校验失败');}}
@@ -40,3 +40,7 @@ if(!countRows('SELECT COUNT(*) FROM categories')){
  foreach($seed as [$cat,$title,$summary])q('INSERT INTO articles(category_id,title,author,summary,body,contact,cover,video,status,owner_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$cat,$title,'演示编辑部',$summary,"【示例内容，非实际新闻报道】\n".$summary."\n欢迎创作者提供真实案例、原创素材及授权说明，待编辑部审核后发布。",'','','','published',0,date('Y-m-d H:i:s')]);
  $db->commit();
 }
+
+// NATIONAL_STATIONS_V1
+require_once __DIR__.'/national.php';
+nsEnsureSchema();

@@ -5,7 +5,11 @@ cnmit_demo
 
 ---
 
-# 讲好中国故事网 V3.0 PHP 智能内容生产与 ChatGPT 发布版
+# 讲好中国故事网 V5.0 全国分站管理版
+
+新增全国总站＋34个省级地区切换、分站资料管理、文章地区归属与批量调整、分站编辑权限及 ChatGPT 指定地区草稿投递。详见 [全国分站使用说明](docs/全国分站使用说明.md)。生产站请使用 `tools/upgrade-national.php` 增量安装，以保留线上已有的页脚、视觉和私有配置；不要用仓库旧版页面整体覆盖生产。
+
+分站代码与开发验证已完成；实际部署状态应以生产安装及验收结果为准。
 
 基于原 V1.0 的红金门户、原始 CSS 和 SVG 主视觉升级。样例文章为演示内容，非实际新闻或合作成果。
 
@@ -42,3 +46,14 @@ SQLite 首次访问自动建立 data/story.sqlite，并写入9条标明示例性
 ## V3.0 ChatGPT 内容生产联动
 新增两张表 content_meta、api_requests，自动兼容 V2 数据库。后台新增 ChatGPT 内容接口中心，编辑页面支持结构化 JSON 导入/导出、摘要提取、标签、SEO、段落整理、实时预览和完整度检查。API 使用 Bearer 密钥、请求幂等、默认草稿、直接发布必须开启授权并明确确认。详见 docs/ChatGPT直连配置.md、public/api/openapi.json、docs/example-draft.json。
 外部 ChatGPT 账号和服务器尚未实际绑定；本地辅助工具为确定性文本规则，并非已接入生成式模型。
+
+## 分站升级验证
+
+```sh
+python3 tests/smoke.py
+python3 tests/national.py
+node --check public/assets/national.js
+node --check public/assets/editor.js
+```
+
+`tests/national.py` 需要 PHP 8.1+、PDO SQLite；可设置 `PHP=/path/to/php`。测试使用临时数据库及会话目录，不触及生产数据。

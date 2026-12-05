@@ -100,8 +100,11 @@ foreach($files as $name){$old=file_get_contents($root.'/'.$name);$new=nationalPa
 if(!$outputs){echo "NATIONAL_ALREADY_APPLIED\n";exit;}
 $backup=$root.'/data/upgrade-backups/national-'.date('Ymd-His').'-'.bin2hex(random_bytes(3));
 if(!mkdir($backup,0700,true))throw new RuntimeException('Cannot create private backup');
+$metadata=[];
 foreach($outputs as $name=>[$old,$new]){
     $path=$root.'/'.$name;$saved=$backup.'/'.$name;
+    $reference=is_file($path)?$path:dirname($path);
+    $metadata[$name]=['uid'=>fileowner($reference),'gid'=>filegroup($reference),'mode'=>is_file($path)?fileperms($path)&0777:0644];
     if(!is_dir(dirname($saved)))mkdir(dirname($saved),0700,true);
     if($old!==null&&file_put_contents($saved,$old)===false)throw new RuntimeException('Backup failed: '.$name);
     $tmp=$path.'.national-next';if(file_put_contents($tmp,$new)===false)throw new RuntimeException('Cannot stage: '.$name);
@@ -109,10 +112,17 @@ foreach($outputs as $name=>[$old,$new]){
         $out=[];$code=0;exec(escapeshellarg(PHP_BINARY).' -l '.escapeshellarg($tmp).' 2>&1',$out,$code);
         if($code!==0)throw new RuntimeException('PHP lint failed: '.implode("\n",$out));
     }
+    // Atomic replacement creates a new inode. Preserve owner as well as mode,
+    // otherwise a root-run update of a www-owned 0600 PHP file breaks FPM.
+    $meta=$metadata[$name];
+    if(fileowner($tmp)!==$meta['uid']&&!chown($tmp,$meta['uid']))throw new RuntimeException('Cannot preserve file owner: '.$name);
+    if(filegroup($tmp)!==$meta['gid']&&!chgrp($tmp,$meta['gid']))throw new RuntimeException('Cannot preserve file group: '.$name);
+    if(!chmod($tmp,$meta['mode']))throw new RuntimeException('Cannot preserve file permissions: '.$name);
 }
 $installed=[];
 try{
     file_put_contents($backup.'/manifest.json',json_encode(array_map(fn($v)=>$v[0]!==null,$outputs),JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
-    foreach($outputs as $name=>$_){$path=$root.'/'.$name;$tmp=$path.'.national-next';chmod($tmp,is_file($path)?fileperms($path)&0777:0644);if(!rename($tmp,$path))throw new RuntimeException('Cannot install '.$name);$installed[]=$name;}
+    file_put_contents($backup.'/metadata.json',json_encode($metadata,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+    foreach($outputs as $name=>$_){$path=$root.'/'.$name;$tmp=$path.'.national-next';if(!rename($tmp,$path))throw new RuntimeException('Cannot install '.$name);$installed[]=$name;}
 }catch(Throwable $e){foreach(array_reverse($installed) as $name){if(is_file($backup.'/'.$name))copy($backup.'/'.$name,$root.'/'.$name);else unlink($root.'/'.$name);}throw $e;}
 echo 'NATIONAL_INSTALLED '.count($installed).' files'.PHP_EOL.'BACKUP '.$backup.PHP_EOL;

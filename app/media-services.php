@@ -40,6 +40,8 @@ function msAction(string $action): bool {
         echo "\xEF\xBB\xBF";
         $file=fopen('php://output','w');
         foreach(msMonthlyRows($month) as $row)fputcsv($file,array_map('msCsvCell',$row),',','"','');
+        fputcsv($file,[],',','"','');
+        foreach(msDeliveryMonthlyRows($month) as $row)fputcsv($file,array_map('msCsvCell',$row),',','"','');
         fclose($file);exit;
     }
     if($action==='ms_delivery'){
@@ -166,8 +168,14 @@ function msRenderReport(): void {
     <div class="table-scroll"><table><thead><tr><?php foreach(array_shift($rows) as $label):?><th scope="col"><?=e($label)?></th><?php endforeach;?></tr></thead><tbody>
     <?php foreach($rows as $row):?><tr><?php foreach($row as $value):?><td><?=e((string)$value)?></td><?php endforeach;?></tr><?php endforeach;?>
     </tbody></table></div>
+    <h3>交付与验收月报</h3>
+    <p>按约定交付日所属月份归集。分母为截至今天已到期的项目，分子为在约定交付日当日或之前通过验收的项目。未到期单列；无到期项目时显示「不适用」。采用台账最新结论，历史月份会随补录和复验更新。</p>
+    <?php $deliveryRows=msDeliveryMonthlyRows($month);?>
+    <div class="table-scroll"><table><thead><tr><?php foreach(array_shift($deliveryRows) as $label):?><th scope="col"><?=e($label)?></th><?php endforeach;?></tr></thead><tbody>
+    <?php foreach($deliveryRows as $row):?><tr><?php foreach($row as $value):?><td><?=e((string)$value)?></td><?php endforeach;?></tr><?php endforeach;?>
+    </tbody></table></div>
     <form method="post" action="<?=e($url)?>"><?=csrf()?><input type="hidden" name="action" value="ms_export"><button class="btn">导出统计 CSV</button></form>
-    <p>公益成果、实际回款、交付验收率、跨站协作及整改数据：本表暂不统计。单笔交付与验收记录可在受理工作台维护。</p>
+    <p>公益成果、实际回款、跨站协作及整改数据：本表暂不统计。单笔交付与验收记录可在受理工作台维护。</p>
     <?php
 }
 
@@ -178,4 +186,34 @@ function msDeliveryDate(string $value): ?string {
     [$y,$m,$d]=array_map('intval',explode('-',$value));
     if(!checkdate($m,$d,$y))throw new InvalidArgumentException('日期无效');
     return $value;
+}
+
+function msDeliveryMonthlyRows(string $month): array {
+    $sid=(int)nsCurrent()['id'];$national=admin()&&$sid===nsMainId();
+    $from=$month.'-01';
+    $until=(new DateTimeImmutable($from))->modify('+1 month')->format('Y-m-d');
+    $args=[$from,$until];if(!$national)$args[]=$sid;
+    $data=q('SELECT r.station_id,s.name,r.service_code,d.due_date,d.acceptance_date,d.result,COUNT(*) AS total FROM media_service_deliveries d JOIN media_service_requests r ON r.id=d.request_id JOIN site_stations s ON s.id=r.station_id WHERE d.due_date>=? AND d.due_date<?'.($national?'':' AND r.station_id=?').' GROUP BY r.station_id,s.name,r.service_code,d.due_date,d.acceptance_date,d.result ORDER BY r.station_id',$args)->fetchAll();
+    $empty=['scheduled'=>0,'future'=>0,'ontime'=>0,'late'=>0,'pending'=>0,'rework'=>0,'failed'=>0];
+    $totals=['公益'=>$empty,'产业'=>$empty];$stations=[];$catalog=msCatalog();$today=date('Y-m-d');
+    foreach($data as $d){
+        $type=$catalog[$d['service_code']][0]??'未分类';$key=$d['station_id'].'/'.$type;
+        if(!isset($totals[$type]))$totals[$type]=$empty;
+        if(!isset($stations[$key]))$stations[$key]=[$d['name'],$type,$empty];
+        $bucket=$d['due_date']>$today?'future':match($d['result']){
+            'passed'=>$d['acceptance_date']&&$d['acceptance_date']<=$d['due_date']?'ontime':'late',
+            'rework'=>'rework','failed'=>'failed',default=>'pending',
+        };
+        $count=(int)$d['total'];
+        $totals[$type]['scheduled']+=$count;$totals[$type][$bucket]+=$count;
+        $stations[$key][2]['scheduled']+=$count;$stations[$key][2][$bucket]+=$count;
+    }
+    $rows=[['交付月份','范围','服务类型','约定交付数','未到期','已到期','按期通过','逾期通过','到期待验收','到期需返工','到期未通过','按期验收率']];
+    $append=function(string $scope,string $type,array $c)use(&$rows,$month):void{
+        $due=$c['scheduled']-$c['future'];
+        $rows[]=[$month,$scope,$type,$c['scheduled'],$c['future'],$due,$c['ontime'],$c['late'],$c['pending'],$c['rework'],$c['failed'],$due?number_format(100*$c['ontime']/$due,1,'.','').'%':'不适用'];
+    };
+    foreach($totals as $type=>$c)$append($national?'全国汇总':nsLabel(nsCurrent()),$type,$c);
+    if($national)foreach($stations as [$station,$type,$c])$append($station,$type,$c);
+    return $rows;
 }

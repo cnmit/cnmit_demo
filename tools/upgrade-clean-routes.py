@@ -1,6 +1,6 @@
 """Install clean URLs while preserving live templates, credentials and ownership."""
 from pathlib import Path
-import os, shutil, stat, subprocess, sys, tempfile
+import os, shutil, stat, subprocess, sys, tempfile, time
 
 source=Path(__file__).resolve().parents[1]
 root=Path(sys.argv[1]).resolve()
@@ -47,7 +47,13 @@ try:
     subprocess.run([nginx,'-s','reload'],check=True)
     checks=[('/', '讲好中国故事网'),('/cn/articles/29/','从传统技艺'),('/beijing/services/organization/','分站站长报名')]
     for path,marker in checks:
-        response=subprocess.check_output(['curl','-fsS','--max-time','15','--resolve','cn.315credit.org:443:127.0.0.1','https://cn.315credit.org'+path]).decode()
+        # Nginx reload is asynchronous; allow old workers to drain before checks.
+        for attempt in range(5):
+            result=subprocess.run(['curl','-fsS','--max-time','15','--resolve','cn.315credit.org:443:127.0.0.1','https://cn.315credit.org'+path],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            if result.returncode==0:break
+            if attempt==4:raise RuntimeError('HTTP verification failed: '+path+' '+result.stderr.decode())
+            time.sleep(1)
+        response=result.stdout.decode()
         if marker not in response:raise RuntimeError('Page verification failed: '+path)
         if 'href="assets/' in response:raise RuntimeError('Relative asset remained: '+path)
 except BaseException:

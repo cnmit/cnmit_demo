@@ -17,6 +17,7 @@ function smOfficer(): ?array {
     return $user?q('SELECT station_id,position FROM station_officers WHERE user_id=?',[$user['id']])->fetch()?:null:null;
 }
 function smAction(string $action): bool {
+    if(msAction($action))return true;
     if(!in_array($action,['sm_officer','sm_project'],true))return false;
     global $db;
     if($action==='sm_officer'){
@@ -92,4 +93,5 @@ function smWorkspace(): void {
     foreach(['notes'=>'项目说明或地方线索','evidence'=>'确认依据或成果记录','next_step'=>'下一步行动'] as $key=>$label)echo '<div class="field"><label>'.e($label).'<textarea name="project_'.($key==='next_step'?'next':$key).'">'.e($item[$key]??'').'</textarea></label></div>';
     echo '<button class="btn">保存项目</button> <a href="'.e(u('admin',['tab'=>'media'])).'">新建项目</a></form>';
 }
+require_once __DIR__.'/media-services.php';
 require_once __DIR__.'/media-public.php';

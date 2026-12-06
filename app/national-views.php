@@ -38,6 +38,7 @@ function nsStationHeader(): void
     <section class="ns-network" aria-label="全国分站导航">
       <div class="wrap ns-network-row">
         <div class="ns-current"><span class="ns-dot" aria-hidden="true"></span><strong><?=e(nsLabel($current))?></strong><span class="ns-network-note">全国分站 · 地方故事</span></div>
+        <a class="ns-manage-link" href="<?=e(u('home'))?>#services">服务中心</a>
         <details class="ns-switcher">
           <summary>切换分站 <span aria-hidden="true">⌄</span></summary>
           <div class="ns-switch-panel">

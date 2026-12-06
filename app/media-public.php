@@ -37,6 +37,7 @@ function smLocalPrompts(array $s): array {
 }
 function smPublic(): void {
     if(($_GET['page']??'home')!=='home'||!(int)nsCurrent()['enabled'])return;
+    msRender();
     $s=nsCurrent();$main=$s['code']==='cn';$tracks=smEditorialTracks();
     $view=$_GET['media']??'';$view=is_string($view)&&isset($tracks[$view])?$view:'';
     $link=fn(string $key)=>u('home',$key===''?[]:['media'=>$key]).'#media-center';

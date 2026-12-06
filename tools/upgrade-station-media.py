@@ -11,7 +11,7 @@ import tempfile
 source = Path(__file__).resolve().parents[1]
 root = Path(sys.argv[1]).resolve()
 php = sys.argv[2] if len(sys.argv) > 2 else 'php'
-files = ['app/media-public.php', 'app/station-media.php', 'app/national-views.php', 'app/national.php', 'public/index.php']
+files = ['app/media-services.php', 'app/media-public.php', 'app/station-media.php', 'app/national-views.php', 'app/national.php', 'public/index.php']
 old_index = (root / files[-1]).read_text()
 anchor = " elseif($tab==='stations'):nsRenderStationsAdmin();"
 hook = " elseif($tab==='media'):smWorkspace();"

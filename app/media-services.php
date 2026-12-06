@@ -90,11 +90,15 @@ function msRender(): void {
     if(($_GET['page']??'home')!=='home')return;
     $mode=$_GET['services']??'';$key=$_GET['service']??'';$catalog=msCatalog();
     $url=fn(array $args=[])=>u('home',$args).'#services';
+    msDeskStyles();
     ?>
     <section class="wrap section" id="services" aria-labelledby="services-title">
     <div class="section-title"><h2 id="services-title"><?=e(nsLabel(nsCurrent()))?> · 服务中心</h2></div>
     <p>提交地方故事、申请公益传播支持，或咨询内容制作与产业合作。申请按所选分站受理；未确定地区可选择全国总站。</p>
-    <p><a href="<?=e($url())?>">服务目录</a> · <a href="<?=e($url(['services'=>'organization']))?>">组织架构与报名</a> · <a href="<?=e($url(['services'=>'mine']))?>">我的申请</a><?php if(msCanManage()):?> · <a href="<?=e($url(['services'=>'desk']))?>">受理工作台</a> · <a href="<?=e($url(['services'=>'report']))?>">月度统计</a><?php endif;?></p>
+    <nav class="ms-tabs" aria-label="服务中心导航"><?php
+    $tabs=[''=>'服务目录','organization'=>'组织架构与报名','mine'=>'我的申请'];
+    if(msCanManage())$tabs+=['desk'=>'受理工作台','report'=>'月度统计'];
+    foreach($tabs as $tab=>$label):?><a class="<?=($mode===$tab?'is-active':'')?>" <?=($mode===$tab?'aria-current="page"':'')?> href="<?=e($url($tab===''?[]:['services'=>$tab]))?>"><?=e($label)?></a><?php endforeach;?></nav>
     <?php if($mode==='organization'): msOrganization($url);
     elseif($mode==='report'): msRenderReport();
     elseif($mode==='mine'||$mode==='desk'):
@@ -110,7 +114,7 @@ function msRender(): void {
             if($desk){msOrgSchema();msPartnerMatrix($url);msOrgFilters($filter,$status);}
 
             $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=?'.($filter!==''?' AND r.service_code=?':'').($status!==''?' AND r.status=?':'').' ORDER BY r.id DESC LIMIT 100',$args)->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
-            if(!$rows)echo '<p>暂无服务申请。</p>';
+            if(!$rows)echo '<div class="ms-empty"><strong>当前筛选下暂无申请</strong><p>新申请提交后会进入对应分站，您可在这里核验资料并记录跟进。</p></div>';
             foreach($rows as $row):?>
               <article class="card"><h3><?=e($row['request_title'])?></h3><p><?=e($catalog[$row['service_code']][1]??'服务')?> · <?=e(msStates()[$row['status']]??'')?> · 编号 <?=(int)$row['id']?></p>
               <?php if($desk):?><p><?=nl2br(e($row['detail']))?></p><p>联系方式：<?=e($row['contact'])?></p>
@@ -254,15 +258,28 @@ function msOrganization(callable $url): void {
 function msPartnerMatrix(callable $url): void {
     $sid=(int)nsCurrent()['id'];
     $types=array_fill_keys(['joinchief','joinmedia','linkcreator','linkmedia','linkgov'],[]);
-    $catalog=msCatalog();$states=msStates();
-    foreach(q("SELECT service_code,status,COUNT(*) total FROM media_service_requests WHERE station_id=? AND service_code IN ('joinchief','joinmedia','linkcreator','linkmedia','linkgov') GROUP BY service_code,status",[$sid])->fetchAll() as $r)$types[$r['service_code']][$r['status']]=(int)$r['total'];
-    echo '<h3>岗位报名与合作意向矩阵</h3><p>以下统计本站线索受理状态。已结案不代表已任命或已达成合作。</p><div class="table-scroll"><table><tr><th>来源</th>';
-    foreach($states as $label)echo '<th>'.e($label).'</th>';
-    echo '</tr>';foreach($types as $key=>$counts){echo '<tr><th><a href="'.e($url(['services'=>'desk','service'=>$key])).'">'.e($catalog[$key][1]).'</a></th>';foreach($states as $status=>$label)echo '<td>'.($counts[$status]??0).'</td>';echo '</tr>';}echo '</table></div>';
-    echo '<p><a href="'.e($url(['services'=>'desk'])).'">查看本站全部申请</a></p>';
-    echo '<p>已取得确认依据的事项在融媒体工作台建档，填写合作单位、依据和下一步；对外发布另走总站审核。</p>';
+    $catalog=msCatalog();$states=msStates();$total=0;$pending=0;
+    foreach(q("SELECT service_code,status,COUNT(*) total FROM media_service_requests WHERE station_id=? AND service_code IN ('joinchief','joinmedia','linkcreator','linkmedia','linkgov') GROUP BY service_code,status",[$sid])->fetchAll() as $r){
+        $types[$r['service_code']][$r['status']]=(int)$r['total'];$total+=(int)$r['total'];
+        if($r['status']!=='closed')$pending+=(int)$r['total'];
+    }
+    $recruit=array_sum($types['joinchief'])+array_sum($types['joinmedia']);
+    $cards=['登记总量'=>$total,'岗位报名'=>$recruit,'合作意向'=>$total-$recruit,'待跟进'=>$pending];
+    echo '<div class="ms-overview">';
+    foreach($cards as $label=>$number)echo '<div class="ms-metric"><span>'.e($label).'</span><strong>'.$number.'</strong><small>本站报名与合作登记</small></div>';
+    echo '</div><section class="ms-panel"><header class="ms-panel-heading"><div><span class="ms-eyebrow">岗位与协作</span><h3>报名与合作意向矩阵</h3><p>按来源查看处理进度，点击数字即可筛选对应记录。</p></div><a class="ms-text-link" href="'.e($url(['services'=>'desk'])).'">全部申请 →</a></header>';
+    echo '<div class="ms-table-wrap"><table class="ms-matrix"><thead><tr><th scope="col">申请来源</th>';
+    foreach($states as $state=>$label)echo '<th scope="col"><span class="ms-state ms-state-'.e($state).'">'.e($label).'</span></th>';
+    echo '</tr></thead><tbody>';
+    $i=0;foreach($types as $key=>$counts){
+        echo '<tr><th scope="row"><span class="ms-row-index">'.str_pad((string)++$i,2,'0',STR_PAD_LEFT).'</span><a href="'.e($url(['services'=>'desk','service'=>$key])).'">'.e($catalog[$key][1]).'</a></th>';
+        foreach($states as $status=>$label){
+            $count=$counts[$status]??0;
+            echo '<td><a class="ms-count'.($count?' has-value':'').'" aria-label="'.e($catalog[$key][1].'，'.$label.'，'.$count.'条').'" href="'.e($url(['services'=>'desk','service'=>$key,'status'=>$status])).'">'.$count.'</a></td>';
+        }echo '</tr>';
+    }
+    echo '</tbody></table></div><div class="ms-panel-note">受理结案仅表示线索处理结束。岗位任命及正式合作以总站确认记录为准。</div></section>';
 }
-
 function msSessionSchema(): void {
     global $db,$mysql;
     if(setting('media_session_schema','')==='1')return;
@@ -332,9 +349,64 @@ function msOrgReviewForm(array $row): void {
     echo '</select></label><label>审核意见、确认依据或文件编号<textarea name="review_note" maxlength="1000" required></textarea></label><label>下一步行动<input name="review_next" maxlength="600"></label><button class="btn">追加审核记录</button></form>';
 }
 function msOrgFilters(string $filter,string $status): void {
-    echo '<form method="get" action="index.php#services"><input type="hidden" name="page" value="home"><input type="hidden" name="services" value="desk"><input type="hidden" name="station" value="'.e(nsCurrent()['code']).'"><label>类型 <select name="service"><option value="">全部</option>';
+    echo '<form class="ms-filters" method="get" action="index.php#services"><input type="hidden" name="page" value="home"><input type="hidden" name="services" value="desk"><input type="hidden" name="station" value="'.e(nsCurrent()['code']).'"><label>类型 <select name="service"><option value="">全部</option>';
     foreach(msCatalog() as $key=>$item)echo '<option value="'.e($key).'"'.($key===$filter?' selected':'').'>'.e($item[1]).'</option>';
     echo '</select></label> <label>受理状态 <select name="status"><option value="">全部</option>';
     foreach(msStates() as $key=>$label)echo '<option value="'.e($key).'"'.($key===$status?' selected':'').'>'.e($label).'</option>';
     echo '</select></label> <button class="btn">筛选台账</button></form>';
+}
+
+function msDeskStyles(): void {
+    ?>
+    <style>
+    #services{--ms-red:#8f202b;--ms-gold:#bda26d;--ms-line:#e9e3db;--ms-muted:#81766b;padding-top:32px;padding-bottom:40px}
+    #services .section-title h2{font-size:25px;letter-spacing:.5px;margin:0}
+    #services>.section-title+p{font-size:14px;line-height:1.9;color:var(--ms-muted);max-width:900px;margin-bottom:22px}
+    #services a:focus-visible,#services button:focus-visible,#services select:focus-visible{outline:3px solid #bd9555;outline-offset:3px}
+    #services .ms-tabs{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid var(--ms-line);padding-bottom:12px;margin-bottom:26px}
+    #services .ms-tabs a{padding:11px 18px;border-radius:6px;text-decoration:none;color:#65594d;font-size:14px;font-weight:600;transition:background .15s}
+    #services .ms-tabs a:hover{background:#f3ece2;color:var(--ms-red)}
+    #services .ms-tabs a.is-active{background:var(--ms-red);color:white;box-shadow:0 3px 9px #8f202b20}
+    #services .ms-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 24px}
+    #services .ms-metric{border:1px solid var(--ms-line);background:#fffdf9;border-radius:10px;padding:20px 22px;position:relative;overflow:hidden}
+    #services .ms-metric:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--ms-gold)}
+    #services .ms-metric span{font-size:13px;color:#75695d;display:block}
+    #services .ms-metric strong{display:block;color:var(--ms-red);font-size:32px;line-height:1.7;font-variant-numeric:tabular-nums;font-weight:650}
+    #services .ms-metric small{color:#9a8c7d;font-size:11px}
+    #services .ms-panel{border:1px solid var(--ms-line);border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 5px 24px #47362206}
+    #services .ms-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 26px;background:linear-gradient(105deg,#fffcf7,#fff);border-bottom:1px solid var(--ms-line)}
+    #services .ms-eyebrow{font-size:11px;color:#a18759;letter-spacing:2px}
+    #services .ms-panel-heading h3{margin:7px 0;font-size:20px;color:#352f29}
+    #services .ms-panel-heading p{margin:0;font-size:12px;color:var(--ms-muted);line-height:1.8}
+    #services .ms-text-link{color:var(--ms-red);font-size:13px;text-decoration:none;white-space:nowrap}
+    #services .ms-table-wrap{overflow-x:auto}
+    #services .ms-matrix{border-radius:0;min-width:660px;table-layout:fixed}
+    #services .ms-matrix th:first-child{width:42%}
+    #services .ms-matrix thead th{font-size:12px;font-weight:500;background:#fcfaf6;padding:16px 22px;text-align:center;border-color:var(--ms-line)}
+    #services .ms-matrix thead th:first-child{text-align:left;padding-left:26px;color:#857460}
+    #services .ms-matrix tbody th{font-size:14px;font-weight:500;padding:21px 26px;background:#fff;border-color:#f1ece5}
+    #services .ms-matrix tbody td{text-align:center;padding:14px;border-color:#f1ece5}
+    #services .ms-matrix tbody tr:hover th,#services .ms-matrix tbody tr:hover td{background:#fffcf6}
+    #services .ms-matrix tbody th a{color:#4d4034;text-decoration:none}
+    #services .ms-matrix tbody th a:hover{color:var(--ms-red);text-decoration:underline}
+    #services .ms-row-index{display:inline-block;margin-right:15px;color:#bbaa94;font-size:11px}
+    #services .ms-count{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:32px;border-radius:5px;color:#b2aaa0;text-decoration:none;font-size:15px;font-variant-numeric:tabular-nums}
+    #services .ms-count:hover{background:#f7ebde;color:var(--ms-red)}
+    #services .ms-count.has-value{color:var(--ms-red);font-weight:700;background:#fbefec}
+    #services .ms-state{display:inline-block;padding:5px 10px;border-radius:4px}
+    #services .ms-state-received{background:#edf1f6;color:#52637a}
+    #services .ms-state-reviewing{background:#fff2da;color:#93702d}
+    #services .ms-state-contacting{background:#f5e9e7;color:#914e45}
+    #services .ms-state-closed{background:#edf3ee;color:#5b7862}
+    #services .ms-panel-note{padding:13px 26px;background:#fcfaf7;font-size:12px;color:#938572;line-height:1.7}
+    #services .ms-filters{display:flex;align-items:end;flex-wrap:wrap;gap:16px;padding:20px 24px;margin:22px 0;border:1px solid var(--ms-line);border-radius:10px;background:#fff}
+    #services .ms-filters label{display:flex;flex-direction:column;gap:9px;font-size:12px;color:#7c6c59;min-width:150px}
+    #services .ms-filters select{font:inherit;font-size:14px;color:#4a4036;padding:10px 32px 10px 12px;min-height:42px;border:1px solid #dfd4c6;border-radius:5px;background:#fffdf9;max-width:100%}
+    #services .ms-filters button{min-height:42px;border-radius:5px;padding:10px 24px}
+    #services .ms-empty{border:1px dashed #ded3c4;border-radius:10px;text-align:center;padding:35px 20px;background:#fffcf7}
+    #services .ms-empty strong{font-size:15px;color:#73614d;font-weight:500}
+    #services .ms-empty p{font-size:12px;color:#9a8a75;line-height:1.8}
+    @media(max-width:700px){#services .ms-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#services .ms-metric{padding:15px}#services .ms-panel-heading{padding:18px;align-items:start}#services .ms-panel-heading h3{font-size:18px}#services .ms-tabs{gap:3px}#services .ms-tabs a{padding:9px 11px;font-size:12px}#services .ms-filters{padding:16px;gap:12px}#services .ms-filters label{min-width:0;flex:1 1 150px}}
+    </style>
+    <?php
 }

@@ -2,6 +2,11 @@
 declare(strict_types=1);
 function msCatalog(): array {
     return [
+      'joinchief'=>['报名','分站站长报名','有地方项目统筹与公共文化服务经验的申请人','负责本站运营、协调及交付复核。由总站核实、面谈、试岗后决定任免。','填写所在地区、相关经历、可核实案例、拟投入时间和首月计划；说明可能的利益冲突。'],
+      'joinmedia'=>['报名','融媒体中心主任报名','有采编制作、版权审核或编辑管理经验的申请人','负责选题、采编、素材授权和内容生产。由总站核实、面谈、试岗后决定任免。','提供代表作品、本人职责、来源及授权管理经历，以及一个本地选题方案。'],
+      'linkcreator'=>['协作','本地创作者与自媒体协作','本地自媒体、工作室和创作者','登记选题共创、联合制作或渠道资源意向。','填写公开账号链接、地区、拟合作事项和可使用的素材范围。'],
+      'linkmedia'=>['协作','地方媒体与融媒体机构协作','地方报刊、广播电视、新闻网站和融媒体机构','登记联合采编、作品交流或授权转载意向。','填写机构全称、公开官网、经办身份、审核分工和拟发布渠道。'],
+      'linkgov'=>['协作','地方宣传与公共文化联络','地方宣传部门及相关公共文化单位授权经办人','登记公共文化选题、活动信息资源或联络需求。','填写单位全称、公开机构链接、对接事项和可公开范围；不要上传内部文件。'],
       'story'=>['公益','地方故事与非遗线索','居民、传承人、文化志愿者','提交人物、技艺或地方记忆。选题通过后，由编辑沟通采访和授权。','地点、人物、可核对的来源；可附已有素材链接。'],
       'impact'=>['公益','公益项目传播支持','公益组织、社区与志愿团队','申请案例梳理、公益传播策划建议或作品展示。根据项目资料、授权及编辑资源评估。','项目面向谁、已开展什么、有哪些可公开成果及素材。'],
       'creator'=>['公益','青年创作与志愿共创','青年创作者、高校社团及志愿者','登记创作方向，提交作品或参与地方故事征集的意向。具体活动以发布通知为准。','擅长的形式、希望参与的选题和可公开的作品链接。'],
@@ -75,6 +80,7 @@ function msAction(string $action): bool {
         go('home',['services'=>'desk']);
     }
     $key=post('service_code');$title=post('request_title');$contact=post('request_contact');$detail=post('request_detail');
+    if(in_array($key,['joinchief','joinmedia'],true)&&$sid===nsMainId())throw new InvalidArgumentException('请先切换到拟报名的地方分站');
     if(!isset(msCatalog()[$key])||!$title||!$contact||!$detail||strlen($title)>450||strlen($contact)>180||strlen($detail)>5000)throw new InvalidArgumentException('请选择服务并填写有效的需求与联系方式');
     q('INSERT INTO media_service_requests(station_id,user_id,service_code,request_title,contact,detail,status,created_at) VALUES(?,?,?,?,?,?,?,?)',[$sid,$user['id'],$key,$title,$contact,$detail,'received',date('Y-m-d H:i:s')]);
     flash('服务申请已提交，可在我的申请查看进度');go('home',['services'=>'mine']);
@@ -87,15 +93,19 @@ function msRender(): void {
     <section class="wrap section" id="services" aria-labelledby="services-title">
     <div class="section-title"><h2 id="services-title"><?=e(nsLabel(nsCurrent()))?> · 服务中心</h2></div>
     <p>提交地方故事、申请公益传播支持，或咨询内容制作与产业合作。申请按所选分站受理；未确定地区可选择全国总站。</p>
-    <p><a href="<?=e($url())?>">服务目录</a> · <a href="<?=e($url(['services'=>'mine']))?>">我的申请</a><?php if(msCanManage()):?> · <a href="<?=e($url(['services'=>'desk']))?>">受理工作台</a> · <a href="<?=e($url(['services'=>'report']))?>">月度统计</a><?php endif;?></p>
-    <?php if($mode==='report'): msRenderReport();
+    <p><a href="<?=e($url())?>">服务目录</a> · <a href="<?=e($url(['services'=>'organization']))?>">组织架构与报名</a> · <a href="<?=e($url(['services'=>'mine']))?>">我的申请</a><?php if(msCanManage()):?> · <a href="<?=e($url(['services'=>'desk']))?>">受理工作台</a> · <a href="<?=e($url(['services'=>'report']))?>">月度统计</a><?php endif;?></p>
+    <?php if($mode==='organization'): msOrganization($url);
+    elseif($mode==='report'): msRenderReport();
     elseif($mode==='mine'||$mode==='desk'):
         $desk=$mode==='desk';$user=me();
         if(!$user||($desk&&!msCanManage())):?>
           <p>请使用有权限的账号<a href="<?=e(u('login'))?>">登录</a>后查看。</p>
         <?php else:
             msSchema();
-            $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=? ORDER BY r.id DESC LIMIT 100',[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
+            $filter=$_GET['service']??'';
+            $filter=is_string($filter)&&isset($catalog[$filter])?$filter:'';
+            if($desk)msPartnerMatrix($url);
+            $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=?'.($filter!==''?' AND r.service_code=?':'').' ORDER BY r.id DESC LIMIT 100',$filter!==''?[nsCurrent()['id'],$filter]:[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
             if(!$rows)echo '<p>暂无服务申请。</p>';
             foreach($rows as $row):?>
               <article class="card"><h3><?=e($row['request_title'])?></h3><p><?=e($catalog[$row['service_code']][1]??'服务')?> · <?=e(msStates()[$row['status']]??'')?> · 编号 <?=(int)$row['id']?></p>
@@ -145,7 +155,7 @@ function msMonthlyRows(string $month): array {
     $summary=[];$breakdown=[];$states=msStates();$catalog=msCatalog();
     foreach(['公益','产业','未分类'] as $type)$summary[$type]=array_fill_keys(array_keys($states),0)+['other'=>0,'responded'=>0];
     foreach($data as $r){
-        $type=$catalog[$r['service_code']][0]??'未分类';$state=isset($states[$r['status']])?$r['status']:'other';
+        $type=$catalog[$r['service_code']][0]??'未分类';if(in_array($type,['报名','协作'],true))continue;$state=isset($states[$r['status']])?$r['status']:'other';
         $key=$r['station_id'].'/'.$type;
         if(!isset($breakdown[$key]))$breakdown[$key]=[$r['name'],$type,array_fill_keys(array_keys($summary[$type]),0)];
         $summary[$type][$state]+=(int)$r['total'];$breakdown[$key][2][$state]+=(int)$r['total'];
@@ -197,7 +207,7 @@ function msDeliveryMonthlyRows(string $month): array {
     $empty=['scheduled'=>0,'future'=>0,'ontime'=>0,'late'=>0,'pending'=>0,'rework'=>0,'failed'=>0];
     $totals=['公益'=>$empty,'产业'=>$empty];$stations=[];$catalog=msCatalog();$today=date('Y-m-d');
     foreach($data as $d){
-        $type=$catalog[$d['service_code']][0]??'未分类';$key=$d['station_id'].'/'.$type;
+        $type=$catalog[$d['service_code']][0]??'未分类';if(in_array($type,['报名','协作'],true))continue;$key=$d['station_id'].'/'.$type;
         if(!isset($totals[$type]))$totals[$type]=$empty;
         if(!isset($stations[$key]))$stations[$key]=[$d['name'],$type,$empty];
         $bucket=$d['due_date']>$today?'future':match($d['result']){
@@ -216,4 +226,34 @@ function msDeliveryMonthlyRows(string $month): array {
     foreach($totals as $type=>$c)$append($national?'全国汇总':nsLabel(nsCurrent()),$type,$c);
     if($national)foreach($stations as [$station,$type,$c])$append($station,$type,$c);
     return $rows;
+}
+
+function msOrganization(callable $url): void {
+    $main=nsCurrent()['code']==='cn';
+    ?>
+    <h3>融媒体组织架构与地方负责人报名</h3>
+    <p><strong>总站：</strong>统筹组织建设、岗位任免、跨站项目、内容终审与运营复盘。</p>
+    <p><strong>分站站长：</strong>负责地方运营、公共文化联络、资源协调和项目交付检查。<strong>融媒体中心主任：</strong>负责选题、采编制作、素材授权、创作者联络和传播协作。编辑、摄制、志愿者按项目分工。</p>
+    <h4>选拔与任免流程</h4>
+    <ol><li>本人实名向拟任分站报名，提交可核实的岗位经历、作品或案例；无需在表单填证件号码。</li><li>总站核实材料，安排面谈和实务评估：站长提交首月运营方案，主任提交在地选题与制作方案。</li><li>通过后按总站确认的职责、试岗和任期安排任命；是否录用及授权范围以正式通知为准。报名不授予后台权限。</li><li>期满、离任、失联或有利益冲突等情形，由总站复核后按流程续任、暂停或撤销，并交接项目、作品和授权记录。</li></ol>
+    <?php if($main):?><h4>选择拟任地区</h4><p>选择分站后提交报名，申请自动进入该站受理清单。</p><p><?php foreach(nsStations() as $station):if($station['code']==='cn')continue;?><a class="badge" href="<?=e(u('home',['station'=>$station['code'],'services'=>'organization']).'#services')?>"><?=e($station['name'])?></a> <?php endforeach;?></p>
+    <?php else: foreach(['joinchief','joinmedia'] as $key):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
+    <article class="card"><h4><?=e($title)?></h4><p><?=e($audience)?>。<?=e($requirements)?></p><a class="btn" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">报名</a></article>
+    <?php endforeach; endif;?>
+    <h4>地方合作矩阵 · 合作意向登记</h4>
+    <p>按所选地区与机构类型自动归集，由分站跟进、总站统筹。登记不代表合作成立；正式合作及对外署名需经双方确认。</p>
+    <?php foreach(['linkcreator','linkmedia','linkgov'] as $key):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
+    <article class="card"><h4><?=e($title)?></h4><p><?=e($offer)?></p><a class="btn" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">登记合作意向</a></article>
+    <?php endforeach;
+}
+function msPartnerMatrix(callable $url): void {
+    $sid=(int)nsCurrent()['id'];
+    $types=array_fill_keys(['joinchief','joinmedia','linkcreator','linkmedia','linkgov'],[]);
+    $catalog=msCatalog();$states=msStates();
+    foreach(q("SELECT service_code,status,COUNT(*) total FROM media_service_requests WHERE station_id=? AND service_code IN ('joinchief','joinmedia','linkcreator','linkmedia','linkgov') GROUP BY service_code,status",[$sid])->fetchAll() as $r)$types[$r['service_code']][$r['status']]=(int)$r['total'];
+    echo '<h3>岗位报名与合作意向矩阵</h3><p>以下统计本站线索受理状态。已结案不代表已任命或已达成合作。</p><div class="table-scroll"><table><tr><th>来源</th>';
+    foreach($states as $label)echo '<th>'.e($label).'</th>';
+    echo '</tr>';foreach($types as $key=>$counts){echo '<tr><th><a href="'.e($url(['services'=>'desk','service'=>$key])).'">'.e($catalog[$key][1]).'</a></th>';foreach($states as $status=>$label)echo '<td>'.($counts[$status]??0).'</td>';echo '</tr>';}echo '</table></div>';
+    echo '<p><a href="'.e($url(['services'=>'desk'])).'">查看本站全部申请</a></p>';
+    echo '<p>已取得确认依据的事项在融媒体工作台建档，填写合作单位、依据和下一步；对外发布另走总站审核。</p>';
 }

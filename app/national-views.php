@@ -54,7 +54,7 @@ function nsStationHeader(): void
     </section>
     <?php if($current['code']!=='cn'):?>
       <section class="ns-local-intro wrap" aria-label="分站介绍"><div><span class="badge"><?=e(nsLabel($current))?></span><p><?=e($current['intro'])?></p><?php if($current['contact']!==''):?><p class="muted">分站联系：<?=e($current['contact'])?></p><?php endif;?></div><div class="ns-local-count"><strong><?=nsPublicCount((int)$current['id'])?></strong><span>本地已发布文章</span></div></section>
-    <?php endif; smPublic();
+    <?php endif; if(($_GET['page']??'')==='submit')smSubmissionGuide();
 }
 function nsEmptyState(): void
 {

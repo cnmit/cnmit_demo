@@ -92,9 +92,4 @@ function smWorkspace(): void {
     foreach(['notes'=>'项目说明或地方线索','evidence'=>'确认依据或成果记录','next_step'=>'下一步行动'] as $key=>$label)echo '<div class="field"><label>'.e($label).'<textarea name="project_'.($key==='next_step'?'next':$key).'">'.e($item[$key]??'').'</textarea></label></div>';
     echo '<button class="btn">保存项目</button> <a href="'.e(u('admin',['tab'=>'media'])).'">新建项目</a></form>';
 }
-function smPublic(): void {
-    if(nsCurrent()['code']==='cn'||($_GET['page']??'home')!=='home')return;
-    echo '<section class="wrap section" aria-label="融媒体中心"><h2>融媒体中心</h2><p>挖掘地方文化，联结本地媒体和创作者，推动优质地方故事传播。</p><div class="topic-grid">';
-    foreach(['地方文化'=>'记录非遗、地方记忆、人物和社区实践。','媒体矩阵'=>'联动图文、短视频、直播与本地传播渠道。','MCN产业园'=>'探索创作者培育、内容制作及产业园合作。','融媒体协作'=>'推动与当地政府融媒体中心开展选题共创、素材共享和联合传播。'] as $name=>$desc)echo '<article class="card"><h3>'.e($name).'</h3><p>'.e($desc).'</p></article>';
-    echo '</div><p><a class="btn" href="'.e(u('submit')).'">提供地方故事线索</a></p></section>';
-}
+require_once __DIR__.'/media-public.php';

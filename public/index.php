@@ -1,4 +1,6 @@
 <?php
+require_once dirname(__DIR__).'/app/routes.php';
+storyRouteInit();
 require dirname(__DIR__).'/app/bootstrap.php';
 $page=(string)($_GET['page']??'home');$id=max(0,(int)($_GET['id']??0));$error='';
 // NATIONAL_STATIONS_V1

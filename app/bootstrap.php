@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/routes.php';
 date_default_timezone_set('Asia/Shanghai');
 session_start(['cookie_httponly'=>true,'cookie_samesite'=>'Lax','cookie_secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','use_strict_mode'=>true]);
 $config=require __DIR__.'/config.php';
@@ -8,7 +9,7 @@ $mysql=$db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
 if (!$mysql) {$db->exec('PRAGMA busy_timeout=5000');}
 function q(string $sql,array $args=[]): PDOStatement {global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
 function e($s): string{return htmlspecialchars((string)$s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
-function u(string $page='home',array $args=[]): string{if(function_exists('nsUrlArgs'))$args=nsUrlArgs($page,$args);return 'index.php?'.http_build_query(['page'=>$page]+$args);}
+function u(string $page='home',array $args=[]): string{if(function_exists('nsUrlArgs'))$args=nsUrlArgs($page,$args);return function_exists('storyPath')?storyPath($page,$args):'index.php?'.http_build_query(['page'=>$page]+$args);}
 function go(string $page,array $args=[]): never{header('Location: '.u($page,$args));exit;}
 function csrf(): string {return '<input type="hidden" name="csrf" value="'.e($_SESSION['csrf']??=bin2hex(random_bytes(32))).'">';}
 function verify(): void {if(!isset($_SESSION['csrf'])||!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('请求校验失败');}}

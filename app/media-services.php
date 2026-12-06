@@ -20,10 +20,20 @@ function msSchema(): void {
 }
 function msCanManage(): bool {return admin()||(nsIsEditor()&&(int)(smOfficer()['station_id']??0)===(int)nsCurrent()['id']);}
 function msAction(string $action): bool {
-    if(!in_array($action,['ms_apply','ms_status'],true))return false;
+    if(!in_array($action,['ms_apply','ms_status','ms_export'],true))return false;
     $sid=(int)nsCurrent()['id'];$user=me();
     if(!$user||(!(int)nsCurrent()['enabled']&&!admin())){http_response_code(403);exit('当前无法办理');}
     msSchema();
+    if($action==='ms_export'){
+        if(!msCanManage()){http_response_code(403);exit('无权导出');}
+        $month=msReportMonth();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="service-report-'.$month.'.csv"');
+        echo "\xEF\xBB\xBF";
+        $file=fopen('php://output','w');
+        foreach(msMonthlyRows($month) as $row)fputcsv($file,array_map('msCsvCell',$row),',','"','');
+        fclose($file);exit;
+    }
     if($action==='ms_status'){
         if(!msCanManage()){http_response_code(403);exit('无权办理');}
         $id=(int)post('request_id');$status=post('request_status');
@@ -44,8 +54,9 @@ function msRender(): void {
     <section class="wrap section" id="services" aria-labelledby="services-title">
     <div class="section-title"><h2 id="services-title"><?=e(nsLabel(nsCurrent()))?> · 服务中心</h2></div>
     <p>提交地方故事、申请公益传播支持，或咨询内容制作与产业合作。申请按所选分站受理；未确定地区可选择全国总站。</p>
-    <p><a href="<?=e($url())?>">服务目录</a> · <a href="<?=e($url(['services'=>'mine']))?>">我的申请</a><?php if(msCanManage()):?> · <a href="<?=e($url(['services'=>'desk']))?>">受理工作台</a><?php endif;?></p>
-    <?php if($mode==='mine'||$mode==='desk'):
+    <p><a href="<?=e($url())?>">服务目录</a> · <a href="<?=e($url(['services'=>'mine']))?>">我的申请</a><?php if(msCanManage()):?> · <a href="<?=e($url(['services'=>'desk']))?>">受理工作台</a> · <a href="<?=e($url(['services'=>'report']))?>">月度统计</a><?php endif;?></p>
+    <?php if($mode==='report'): msRenderReport();
+    elseif($mode==='mine'||$mode==='desk'):
         $desk=$mode==='desk';$user=me();
         if(!$user||($desk&&!msCanManage())):?>
           <p>请使用有权限的账号<a href="<?=e(u('login'))?>">登录</a>后查看。</p>
@@ -73,5 +84,49 @@ function msRender(): void {
       <?php endforeach;?></div>
     <?php endforeach; endif;?>
     </section>
+    <?php
+}
+
+function msReportMonth(): string {
+    $month=$_GET['month']??'';
+    return is_string($month)&&preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D',$month)?$month:date('Y-m');
+}
+function msCsvCell($value) {
+    return is_string($value)&&preg_match('/^[\x00-\x20]*[=+@-]|^[\t\r\n]/',$value)?"'".$value:$value;
+}
+function msMonthlyRows(string $month): array {
+    $sid=(int)nsCurrent()['id'];$national=admin()&&$sid===nsMainId();
+    $from=$month.'-01 00:00:00';
+    $until=(new DateTimeImmutable($from))->modify('+1 month')->format('Y-m-d H:i:s');
+    $args=[$from,$until];
+    if(!$national)$args[]=$sid;
+    $data=q('SELECT r.station_id,s.name,r.service_code,r.status,COUNT(*) total FROM media_service_requests r JOIN site_stations s ON s.id=r.station_id WHERE r.created_at>=? AND r.created_at<?'.($national?'':' AND r.station_id=?').' GROUP BY r.station_id,s.name,r.service_code,r.status ORDER BY r.station_id',$args)->fetchAll();
+    $summary=[];$breakdown=[];$states=msStates();$catalog=msCatalog();
+    foreach(['公益','产业','未分类'] as $type)$summary[$type]=array_fill_keys(array_keys($states),0)+['other'=>0];
+    foreach($data as $r){
+        $type=$catalog[$r['service_code']][0]??'未分类';$state=isset($states[$r['status']])?$r['status']:'other';
+        $key=$r['station_id'].'/'.$type;
+        if(!isset($breakdown[$key]))$breakdown[$key]=[$r['name'],$type,array_fill_keys(array_keys($summary[$type]),0)];
+        $summary[$type][$state]+=(int)$r['total'];$breakdown[$key][2][$state]+=(int)$r['total'];
+    }
+    $rows=[['月份','范围','服务类型','申请总量',...array_values($states),'其他状态']];
+    foreach($summary as $type=>$counts)if($type!=='未分类'||array_sum($counts))$rows[]=[$month,$national?'全国汇总':nsLabel(nsCurrent()),$type,array_sum($counts),...array_values($counts)];
+    if($national)foreach($breakdown as [$station,$type,$counts])$rows[]=[$month,$station,$type,array_sum($counts),...array_values($counts)];
+    return $rows;
+}
+function msRenderReport(): void {
+    if(!msCanManage()){echo '<p>月度统计仅向授权受理人员开放。</p>';return;}
+    msSchema();
+    $month=msReportMonth();$rows=msMonthlyRows($month);
+    $url=u('home',['services'=>'report','month'=>$month]).'#services';
+    ?>
+    <h3>服务申请月度统计</h3>
+    <form method="get" action="index.php#services"><input type="hidden" name="page" value="home"><input type="hidden" name="services" value="report"><input type="hidden" name="station" value="<?=e(nsCurrent()['code'])?>"><label>统计月份 <input type="month" name="month" value="<?=e($month)?>" required></label> <button class="btn">查询</button></form>
+    <p>按北京时间的申请提交月份统计，状态为查询时的最新状态。「已结案」不等于完成交付或验收。</p>
+    <div class="table-scroll"><table><thead><tr><?php foreach(array_shift($rows) as $label):?><th scope="col"><?=e($label)?></th><?php endforeach;?></tr></thead><tbody>
+    <?php foreach($rows as $row):?><tr><?php foreach($row as $value):?><td><?=e((string)$value)?></td><?php endforeach;?></tr><?php endforeach;?>
+    </tbody></table></div>
+    <form method="post" action="<?=e($url)?>"><?=csrf()?><input type="hidden" name="action" value="ms_export"><button class="btn">导出统计 CSV</button></form>
+    <p>公益成果、实际回款、交付验收、跨站协作及整改数据：尚未接入台账，本表不统计。</p>
     <?php
 }

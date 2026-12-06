@@ -239,22 +239,44 @@ function msDeliveryMonthlyRows(string $month): array {
 
 function msOrganization(callable $url): void {
     $main=nsCurrent()['code']==='cn';
+    $roles=[
+        ['01','总站统筹','组织建设与内容终审','统筹岗位任免、跨站项目、内容终审和运营复盘。'],
+        ['02','分站站长','地方运营与资源协调','负责公共文化联络、项目组织、资源协调和交付检查。'],
+        ['03','融媒体中心主任','采编制作与传播协作','负责选题、制作、素材授权及创作者联络，按项目组织编辑、摄制与志愿者。'],
+    ];
     ?>
-    <h3>融媒体组织架构与地方负责人报名</h3>
-    <p><strong>总站：</strong>统筹组织建设、岗位任免、跨站项目、内容终审与运营复盘。</p>
-    <p><strong>分站站长：</strong>负责地方运营、公共文化联络、资源协调和项目交付检查。<strong>融媒体中心主任：</strong>负责选题、采编制作、素材授权、创作者联络和传播协作。编辑、摄制、志愿者按项目分工。</p>
-    <h4>选拔与任免流程</h4>
-    <ol><li>本人实名向拟任分站报名，提交可核实的岗位经历、作品或案例；无需在表单填证件号码。</li><li>总站核实材料，安排面谈和实务评估：站长提交首月运营方案，主任提交在地选题与制作方案。</li><li>通过后按总站确认的职责、试岗和任期安排任命；是否录用及授权范围以正式通知为准。报名不授予后台权限。</li><li>期满、离任、失联或有利益冲突等情形，由总站复核后按流程续任、暂停或撤销，并交接项目、作品和授权记录。</li></ol>
-    <?php if($main):?><h4>选择拟任地区</h4><p>选择分站后提交报名，申请自动进入该站受理清单。</p><p><?php foreach(nsStations() as $station):if($station['code']==='cn')continue;?><a class="badge" href="<?=e(u('home',['station'=>$station['code'],'services'=>'organization']).'#services')?>"><?=e($station['name'])?></a> <?php endforeach;?></p>
-    <?php else: foreach(['joinchief','joinmedia'] as $key):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
-    <article class="card"><h4><?=e($title)?></h4><p><?=e($audience)?>。<?=e($requirements)?></p><a class="btn" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">报名</a></article>
-    <?php endforeach; endif;?>
-    <h4>地方合作矩阵 · 合作意向登记</h4>
-    <p>按所选地区与机构类型自动归集，由分站跟进、总站统筹。登记不代表合作成立；正式合作及对外署名需经双方确认。</p>
-    <?php foreach(['linkcreator','linkmedia','linkgov'] as $key):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
-    <article class="card"><h4><?=e($title)?></h4><p><?=e($offer)?></p><a class="btn" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">登记合作意向</a></article>
-    <?php endforeach;
+    <div class="ms-org">
+      <header class="ms-org-intro"><div><span class="ms-eyebrow">地方共建 · 人才与合作</span><h3>融媒体组织架构与负责人报名</h3><p>连接地方文化与内容人才，携手记录真实故事。</p></div><span class="ms-org-scope"><?=e(nsLabel(nsCurrent()))?></span></header>
+      <div class="ms-org-roles"><?php foreach($roles as [$number,$name,$tag,$body]):?>
+        <article class="ms-org-card"><span class="ms-org-number"><?=e($number)?></span><span class="ms-org-tag"><?=e($tag)?></span><h4><?=e($name)?></h4><p><?=e($body)?></p></article>
+      <?php endforeach;?></div>
+      <section class="ms-panel ms-org-section"><header class="ms-panel-heading"><div><span class="ms-eyebrow">申请指引</span><h3>选拔与任免流程</h3><p>从个人申请到岗位交接，每一步都有明确依据。</p></div></header>
+        <ol class="ms-org-steps"><?php foreach([
+          ['提交申请','选择拟任地区，提交经历、作品或案例。无需填写证件号码。'],
+          ['核实与评估','总站核实材料并安排面谈。站长准备运营方案，主任准备在地选题。'],
+          ['试岗与任命','根据职责、试岗和任期安排决定任命；授权以正式通知为准。'],
+          ['复核与交接','期满或离任时复核续任、暂停或撤销，并移交项目、作品与授权记录。'],
+        ] as $i=>[$title,$body]):?><li><span class="ms-step-no"><?=$i+1?></span><h4><?=e($title)?></h4><p><?=e($body)?></p></li><?php endforeach;?></ol>
+      </section>
+      <?php if($main):$groups=[];foreach(nsStations() as $station)if($station['code']!=='cn')$groups[$station['region_group']][]=$station;?>
+      <section class="ms-panel ms-org-section"><header class="ms-panel-heading"><div><span class="ms-eyebrow">地区入口</span><h3>选择拟任分站</h3><p>进入地方分站后选择岗位，申请将归入该站受理清单。</p></div></header>
+        <div class="ms-region-groups"><?php foreach($groups as $group=>$stations):?><div class="ms-region-row"><h4><?=e($group)?></h4><div><?php foreach($stations as $station):?><a href="<?=e(u('home',['station'=>$station['code'],'services'=>'organization']).'#services')?>"><?=e($station['name'])?></a><?php endforeach;?></div></div><?php endforeach;?></div>
+      </section>
+      <?php else:?>
+      <section class="ms-org-section"><div class="ms-org-section-title"><h3><?=e(nsCurrent()['name'])?>分站 · 岗位申请</h3><p>请选择与个人经验相匹配的岗位。</p></div><div class="ms-org-applications">
+        <?php foreach(['joinchief','joinmedia'] as $key):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
+        <article class="ms-org-card"><span class="ms-org-tag">地方负责人</span><h4><?=e($title)?></h4><p><?=e($audience)?></p><p class="ms-org-requirements"><?=e($requirements)?></p><a class="btn" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">申请该岗位 <span aria-hidden="true">→</span></a></article>
+        <?php endforeach;?></div>
+      </section><?php endif;?>
+      <section class="ms-org-section"><div class="ms-org-section-title"><h3>地方合作矩阵</h3><p>按地区和机构类型登记，分站跟进、总站统筹。正式合作与署名须经双方确认。</p></div>
+        <div class="ms-org-partners"><?php foreach(['linkcreator'=>['创作者共创','作品制作与渠道协作'],'linkmedia'=>['媒体机构协作','联合采编与授权交流'],'linkgov'=>['公共文化联络','在地选题与文化资源']] as $key=>[$label,$tag]):[$type,$title,$audience,$offer,$requirements]=msCatalog()[$key];?>
+        <article class="ms-org-card"><span class="ms-org-tag"><?=e($tag)?></span><h4><?=e($label)?></h4><p><?=e($audience)?></p><p><?=e($offer)?></p><a class="ms-org-link" href="<?=e($url(['services'=>'apply','service'=>$key]))?>">登记合作意向 <span aria-hidden="true">→</span></a></article>
+        <?php endforeach;?></div>
+      </section>
+    </div>
+    <?php
 }
+
 function msPartnerMatrix(callable $url): void {
     $sid=(int)nsCurrent()['id'];
     $types=array_fill_keys(['joinchief','joinmedia','linkcreator','linkmedia','linkgov'],[]);
@@ -407,6 +429,39 @@ function msDeskStyles(): void {
     #services .ms-empty strong{font-size:15px;color:#73614d;font-weight:500}
     #services .ms-empty p{font-size:12px;color:#9a8a75;line-height:1.8}
     @media(max-width:700px){#services .ms-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#services .ms-metric{padding:15px}#services .ms-panel-heading{padding:18px;align-items:start}#services .ms-panel-heading h3{font-size:18px}#services .ms-tabs{gap:3px}#services .ms-tabs a{padding:9px 11px;font-size:12px}#services .ms-filters{padding:16px;gap:12px}#services .ms-filters label{min-width:0;flex:1 1 150px}}
+    #services .ms-org{margin-top:8px}
+    #services .ms-org-intro{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:24px;padding:10px 0}
+    #services .ms-org-intro h3{font-size:25px;line-height:1.5;margin:8px 0;color:#3b3028;letter-spacing:.5px}
+    #services .ms-org-intro p,#services .ms-org-section-title p{margin:6px 0 0;color:#8c7c6c;font-size:13px;line-height:1.9}
+    #services .ms-org-scope{border:1px solid #d9c6a5;background:#fbf5e9;color:#8c7045;border-radius:30px;padding:8px 16px;font-size:12px;white-space:nowrap}
+    #services .ms-org-roles,#services .ms-org-partners{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    #services .ms-org-applications{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    #services .ms-org-card{position:relative;background:#fff;border:1px solid var(--ms-line);border-radius:12px;padding:27px;min-width:0;display:flex;flex-direction:column}
+    #services .ms-org-card h4{font-size:19px;color:#4b3028;margin:12px 0 6px;line-height:1.6}
+    #services .ms-org-card p{font-size:13px;color:#807063;line-height:1.95;margin:7px 0}
+    #services .ms-org-tag{font-size:11px;color:#aa8754;letter-spacing:.5px;padding-right:26px}
+    #services .ms-org-number{position:absolute;right:20px;top:23px;font-size:25px;color:#e7d9c2;font-family:Georgia,serif}
+    #services .ms-org-section{margin-top:28px}
+    #services .ms-org-section-title{margin:0 0 18px}
+    #services .ms-org-section-title h3{font-size:21px;margin:0;color:#483a2e}
+    #services .ms-org-steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;padding:28px;margin:0}
+    #services .ms-org-steps li{position:relative;padding:0;margin:0;min-width:0}
+    #services .ms-step-no{display:flex;align-items:center;justify-content:center;width:33px;height:33px;border-radius:50%;background:#f6ebdf;color:var(--ms-red);border:1px solid #e7d1b6;font-size:13px}
+    #services .ms-org-steps h4{font-size:15px;margin:15px 0 8px;color:#614735}
+    #services .ms-org-steps p{font-size:12px;line-height:1.9;color:#8c7b68;margin:0}
+    #services .ms-region-groups{padding:10px 26px 18px}
+    #services .ms-region-row{display:grid;grid-template-columns:60px minmax(0,1fr);gap:15px;padding:16px 0;border-bottom:1px solid #f0e8df;align-items:start}
+    #services .ms-region-row:last-child{border-bottom:0}
+    #services .ms-region-row h4{font-size:12px;color:#9a7e58;margin:10px 0}
+    #services .ms-region-row>div{display:flex;flex-wrap:wrap;gap:8px}
+    #services .ms-region-row a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;min-width:66px;font-size:13px;border:1px solid #e8ded0;border-radius:6px;background:#fffdf9;color:#695644;text-decoration:none;transition:background .15s}
+    #services .ms-region-row a:hover{background:#8f202b;color:#fff;border-color:#8f202b}
+    #services .ms-org-card .ms-org-requirements{padding-top:12px;border-top:1px solid #eee4d8}
+    #services .ms-org-card .btn{align-self:start;margin-top:18px;font-size:13px;padding:11px 18px}
+    #services .ms-org-link{margin-top:auto;padding-top:18px;color:var(--ms-red);font-size:13px;text-decoration:none;line-height:1.8}
+    #services .ms-org-link:hover{text-decoration:underline}
+    @media(max-width:850px){#services .ms-org-roles,#services .ms-org-partners{grid-template-columns:1fr}#services .ms-org-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}#services .ms-org-intro{align-items:start}#services .ms-org-intro h3{font-size:22px}}
+    @media(max-width:520px){#services .ms-org-applications{grid-template-columns:1fr}#services .ms-org-intro{flex-direction:column;gap:10px}#services .ms-org-card{padding:22px}#services .ms-org-steps{grid-template-columns:1fr;padding:22px}#services .ms-org-steps li{padding-left:46px}#services .ms-step-no{position:absolute;left:0;top:0}#services .ms-org-steps h4{margin-top:5px}#services .ms-region-groups{padding:5px 18px 12px}#services .ms-region-row{grid-template-columns:34px minmax(0,1fr);gap:8px}#services .ms-region-row a{padding:8px 12px;min-width:60px}#services .ms-org-scope{font-size:11px}}
     </style>
     <?php
 }

@@ -13,6 +13,10 @@ function msCatalog(): array {
 function msStates(): array {return ['received'=>'已提交','reviewing'=>'评估中','contacting'=>'待对接','closed'=>'已结案'];}
 function msSchema(): void {
     global $db,$mysql;
+    if(setting('media_response_schema','')!=='1'){
+        $db->exec('CREATE TABLE IF NOT EXISTS media_service_responses(request_id INT PRIMARY KEY, operator_id INT NOT NULL, responded_at VARCHAR(25) NOT NULL)');
+        q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO settings(name,value) VALUES(?,?)',['media_response_schema','1']);
+    }
     if(setting('media_service_schema','')==='1')return;
     $id=$mysql?'INT AUTO_INCREMENT PRIMARY KEY':'INTEGER PRIMARY KEY AUTOINCREMENT';
     $db->exec("CREATE TABLE IF NOT EXISTS media_service_requests(id $id, station_id INT NOT NULL,user_id INT NOT NULL,service_code VARCHAR(20) NOT NULL,request_title VARCHAR(150) NOT NULL,contact VARCHAR(180) NOT NULL,detail TEXT NOT NULL,status VARCHAR(20) NOT NULL,created_at VARCHAR(25) NOT NULL)");
@@ -20,7 +24,7 @@ function msSchema(): void {
 }
 function msCanManage(): bool {return admin()||(nsIsEditor()&&(int)(smOfficer()['station_id']??0)===(int)nsCurrent()['id']);}
 function msAction(string $action): bool {
-    if(!in_array($action,['ms_apply','ms_status','ms_export'],true))return false;
+    if(!in_array($action,['ms_apply','ms_status','ms_export','ms_response'],true))return false;
     $sid=(int)nsCurrent()['id'];$user=me();
     if(!$user||(!(int)nsCurrent()['enabled']&&!admin())){http_response_code(403);exit('当前无法办理');}
     msSchema();
@@ -33,6 +37,15 @@ function msAction(string $action): bool {
         $file=fopen('php://output','w');
         foreach(msMonthlyRows($month) as $row)fputcsv($file,array_map('msCsvCell',$row),',','"','');
         fclose($file);exit;
+    }
+    if($action==='ms_response'){
+        if(!msCanManage()){http_response_code(403);exit('无权办理');}
+        $id=(int)post('request_id');
+        if(!q('SELECT id FROM media_service_requests WHERE id=? AND station_id=?',[$id,$sid])->fetch())throw new InvalidArgumentException('申请不存在');
+        global $mysql;
+        $saved=q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO media_service_responses(request_id,operator_id,responded_at) VALUES(?,?,?)',[$id,$user['id'],date('Y-m-d H:i:s')]);
+        if($saved->rowCount())logAction('登记首次人工响应',"$sid/$id");
+        go('home',['services'=>'desk']);
     }
     if($action==='ms_status'){
         if(!msCanManage()){http_response_code(403);exit('无权办理');}
@@ -62,11 +75,13 @@ function msRender(): void {
           <p>请使用有权限的账号<a href="<?=e(u('login'))?>">登录</a>后查看。</p>
         <?php else:
             msSchema();
-            $rows=$desk?q('SELECT * FROM media_service_requests WHERE station_id=? ORDER BY id DESC LIMIT 100',[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
+            $rows=$desk?q('SELECT r.*,f.responded_at FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id WHERE r.station_id=? ORDER BY r.id DESC LIMIT 100',[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
             if(!$rows)echo '<p>暂无服务申请。</p>';
             foreach($rows as $row):?>
               <article class="card"><h3><?=e($row['request_title'])?></h3><p><?=e($catalog[$row['service_code']][1]??'服务')?> · <?=e(msStates()[$row['status']]??'')?> · 编号 <?=(int)$row['id']?></p>
               <?php if($desk):?><p><?=nl2br(e($row['detail']))?></p><p>联系方式：<?=e($row['contact'])?></p>
+              <p>首次人工响应：<?=e($row['responded_at']??'未登记')?></p>
+              <?php if(!$row['responded_at']):?><form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_response"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><button class="btn">已联系申请人，登记首次响应</button></form><?php endif;?>
               <form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_status"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><label>受理状态 <select name="request_status"><?php foreach(msStates() as $k=>$v):?><option value="<?=e($k)?>" <?=$k===$row['status']?'selected':''?>><?=e($v)?></option><?php endforeach;?></select></label> <button class="btn">保存状态</button></form><?php endif;?></article>
             <?php endforeach;
         endif;
@@ -100,18 +115,19 @@ function msMonthlyRows(string $month): array {
     $until=(new DateTimeImmutable($from))->modify('+1 month')->format('Y-m-d H:i:s');
     $args=[$from,$until];
     if(!$national)$args[]=$sid;
-    $data=q('SELECT r.station_id,s.name,r.service_code,r.status,COUNT(*) total FROM media_service_requests r JOIN site_stations s ON s.id=r.station_id WHERE r.created_at>=? AND r.created_at<?'.($national?'':' AND r.station_id=?').' GROUP BY r.station_id,s.name,r.service_code,r.status ORDER BY r.station_id',$args)->fetchAll();
+    $data=q('SELECT r.station_id,s.name,r.service_code,r.status,COUNT(*) total,COUNT(f.request_id) responded FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id JOIN site_stations s ON s.id=r.station_id WHERE r.created_at>=? AND r.created_at<?'.($national?'':' AND r.station_id=?').' GROUP BY r.station_id,s.name,r.service_code,r.status ORDER BY r.station_id',$args)->fetchAll();
     $summary=[];$breakdown=[];$states=msStates();$catalog=msCatalog();
-    foreach(['公益','产业','未分类'] as $type)$summary[$type]=array_fill_keys(array_keys($states),0)+['other'=>0];
+    foreach(['公益','产业','未分类'] as $type)$summary[$type]=array_fill_keys(array_keys($states),0)+['other'=>0,'responded'=>0];
     foreach($data as $r){
         $type=$catalog[$r['service_code']][0]??'未分类';$state=isset($states[$r['status']])?$r['status']:'other';
         $key=$r['station_id'].'/'.$type;
         if(!isset($breakdown[$key]))$breakdown[$key]=[$r['name'],$type,array_fill_keys(array_keys($summary[$type]),0)];
         $summary[$type][$state]+=(int)$r['total'];$breakdown[$key][2][$state]+=(int)$r['total'];
+        $summary[$type]['responded']+=(int)$r['responded'];$breakdown[$key][2]['responded']+=(int)$r['responded'];
     }
-    $rows=[['月份','范围','服务类型','申请总量',...array_values($states),'其他状态']];
-    foreach($summary as $type=>$counts)if($type!=='未分类'||array_sum($counts))$rows[]=[$month,$national?'全国汇总':nsLabel(nsCurrent()),$type,array_sum($counts),...array_values($counts)];
-    if($national)foreach($breakdown as [$station,$type,$counts])$rows[]=[$month,$station,$type,array_sum($counts),...array_values($counts)];
+    $rows=[['月份','范围','服务类型','申请总量',...array_values($states),'其他状态','已登记首次响应']];
+    foreach($summary as $type=>$counts)if($type!=='未分类'||(array_sum($counts)-$counts['responded']))$rows[]=[$month,$national?'全国汇总':nsLabel(nsCurrent()),$type,(array_sum($counts)-$counts['responded']),...array_values($counts)];
+    if($national)foreach($breakdown as [$station,$type,$counts])$rows[]=[$month,$station,$type,(array_sum($counts)-$counts['responded']),...array_values($counts)];
     return $rows;
 }
 function msRenderReport(): void {
@@ -122,7 +138,7 @@ function msRenderReport(): void {
     ?>
     <h3>服务申请月度统计</h3>
     <form method="get" action="index.php#services"><input type="hidden" name="page" value="home"><input type="hidden" name="services" value="report"><input type="hidden" name="station" value="<?=e(nsCurrent()['code'])?>"><label>统计月份 <input type="month" name="month" value="<?=e($month)?>" required></label> <button class="btn">查询</button></form>
-    <p>按北京时间的申请提交月份统计，状态为查询时的最新状态。「已结案」不等于完成交付或验收。</p>
+    <p>按北京时间的申请提交月份统计，状态为查询时的最新状态。「已结案」不等于完成交付或验收。首次响应以受理人实际联系后登记为准；未登记不等于未联系，本表暂不计算及时率。</p>
     <div class="table-scroll"><table><thead><tr><?php foreach(array_shift($rows) as $label):?><th scope="col"><?=e($label)?></th><?php endforeach;?></tr></thead><tbody>
     <?php foreach($rows as $row):?><tr><?php foreach($row as $value):?><td><?=e((string)$value)?></td><?php endforeach;?></tr><?php endforeach;?>
     </tbody></table></div>

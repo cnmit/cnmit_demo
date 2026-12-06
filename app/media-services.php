@@ -33,10 +33,11 @@ function msSchema(): void {
 }
 function msCanManage(): bool {return admin()||(nsIsEditor()&&(int)(smOfficer()['station_id']??0)===(int)nsCurrent()['id']);}
 function msAction(string $action): bool {
-    if(!in_array($action,['ms_apply','ms_status','ms_export','ms_response','ms_delivery'],true))return false;
+    if(!in_array($action,['ms_apply','ms_status','ms_export','ms_response','ms_delivery','ms_org_review'],true))return false;
     $sid=(int)nsCurrent()['id'];$user=me();
     if(!$user||(!(int)nsCurrent()['enabled']&&!admin())){http_response_code(403);exit('当前无法办理');}
     msSchema();
+    if($action==='ms_org_review')msOrgSave($sid,(int)$user['id']);
     if($action==='ms_export'){
         if(!msCanManage()){http_response_code(403);exit('无权导出');}
         $month=msReportMonth();
@@ -52,7 +53,7 @@ function msAction(string $action): bool {
     if($action==='ms_delivery'){
         if(!msCanManage()){http_response_code(403);exit('无权办理');}
         $id=(int)post('request_id');
-        if(!q('SELECT id FROM media_service_requests WHERE id=? AND station_id=?',[$id,$sid])->fetch())throw new InvalidArgumentException('申请不存在');
+        if(!q("SELECT id FROM media_service_requests WHERE id=? AND station_id=? AND service_code NOT IN ('joinchief','joinmedia','linkcreator','linkmedia','linkgov')",[$id,$sid])->fetch())throw new InvalidArgumentException('服务申请不存在');
         $due=msDeliveryDate(post('due_date'));$actual=msDeliveryDate(post('acceptance_date'));$result=post('acceptance_result');
         if(!isset(msDeliveryResults()[$result])||($result==='pending'&&$actual!==null)||($result!=='pending'&&($due===null||$actual===null||$actual>date('Y-m-d'))))throw new InvalidArgumentException('已有验收结论时，请填写约定交付日和不晚于今天的实际验收日；待验收时实际验收日应留空');
         global $db;
@@ -104,18 +105,22 @@ function msRender(): void {
             msSchema();
             $filter=$_GET['service']??'';
             $filter=is_string($filter)&&isset($catalog[$filter])?$filter:'';
-            if($desk)msPartnerMatrix($url);
-            $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=?'.($filter!==''?' AND r.service_code=?':'').' ORDER BY r.id DESC LIMIT 100',$filter!==''?[nsCurrent()['id'],$filter]:[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
+            $status=$_GET['status']??'';$status=is_string($status)&&isset(msStates()[$status])?$status:'';
+            $args=[nsCurrent()['id']];if($filter!=='')$args[]=$filter;if($status!=='')$args[]=$status;
+            if($desk){msOrgSchema();msPartnerMatrix($url);msOrgFilters($filter,$status);}
+
+            $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=?'.($filter!==''?' AND r.service_code=?':'').($status!==''?' AND r.status=?':'').' ORDER BY r.id DESC LIMIT 100',$args)->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
             if(!$rows)echo '<p>暂无服务申请。</p>';
             foreach($rows as $row):?>
               <article class="card"><h3><?=e($row['request_title'])?></h3><p><?=e($catalog[$row['service_code']][1]??'服务')?> · <?=e(msStates()[$row['status']]??'')?> · 编号 <?=(int)$row['id']?></p>
               <?php if($desk):?><p><?=nl2br(e($row['detail']))?></p><p>联系方式：<?=e($row['contact'])?></p>
+              <?php if(msOrgType($row['service_code'])): msOrgReviewForm($row); else:?>
               <form method="post" class="form" aria-label="交付与验收"><?=csrf()?><input type="hidden" name="action" value="ms_delivery"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>">
                 <h4>交付与验收</h4><label>约定交付日 <input type="date" name="due_date" value="<?=e($row['due_date']??'')?>"></label>
                 <label>实际验收日 <input type="date" name="acceptance_date" max="<?=e(date('Y-m-d'))?>" value="<?=e($row['acceptance_date']??'')?>"></label>
                 <label>验收结论 <select name="acceptance_result"><?php foreach(msDeliveryResults() as $code=>$label):?><option value="<?=e($code)?>" <?=($row['acceptance_result']??'pending')===$code?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></label>
                 <button class="btn">保存交付与验收</button>
-              </form>
+              </form><?php endif;?>
               <p>首次人工响应：<?=e($row['responded_at']??'未登记')?></p>
               <?php if(!$row['responded_at']):?><form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_response"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><button class="btn">已联系申请人，登记首次响应</button></form><?php endif;?>
               <form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_status"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><label>受理状态 <select name="request_status"><?php foreach(msStates() as $k=>$v):?><option value="<?=e($k)?>" <?=$k===$row['status']?'selected':''?>><?=e($v)?></option><?php endforeach;?></select></label> <button class="btn">保存状态</button></form><?php endif;?></article>
@@ -256,4 +261,54 @@ function msPartnerMatrix(callable $url): void {
     echo '</tr>';foreach($types as $key=>$counts){echo '<tr><th><a href="'.e($url(['services'=>'desk','service'=>$key])).'">'.e($catalog[$key][1]).'</a></th>';foreach($states as $status=>$label)echo '<td>'.($counts[$status]??0).'</td>';echo '</tr>';}echo '</table></div>';
     echo '<p><a href="'.e($url(['services'=>'desk'])).'">查看本站全部申请</a></p>';
     echo '<p>已取得确认依据的事项在融媒体工作台建档，填写合作单位、依据和下一步；对外发布另走总站审核。</p>';
+}
+
+function msOrgType(string $code): string {
+    $type=msCatalog()[$code][0]??'';
+    return in_array($type,['报名','协作'],true)?$type:'';
+}
+function msOrgSchema(): void {
+    global $db,$mysql;
+    if(setting('media_org_schema','')==='1')return;
+    $id=$mysql?'INT AUTO_INCREMENT PRIMARY KEY':'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $db->exec("CREATE TABLE IF NOT EXISTS media_org_reviews(id $id, request_id INT NOT NULL, stage VARCHAR(24) NOT NULL, note TEXT NOT NULL, next_step TEXT NOT NULL, operator_id INT NOT NULL, created_at VARCHAR(25) NOT NULL)");
+    $db->exec("CREATE TABLE IF NOT EXISTS station_officer_history(id $id, station_id INT NOT NULL, position VARCHAR(16) NOT NULL, old_user_id INT NOT NULL,new_user_id INT NOT NULL, operator_id INT NOT NULL,reason TEXT NOT NULL,created_at VARCHAR(25) NOT NULL)");
+    q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO settings(name,value) VALUES(?,?)',['media_org_schema','1']);
+}
+function msOrgStages(string $type): array {
+    return $type==='报名'?['initial'=>'初审','supplement'=>'待补件','interview'=>'面谈','trial'=>'试岗','recommended'=>'建议任用','approved'=>'总站审核通过','declined'=>'总站不予录用']
+        :['initial'=>'核验主体','supplement'=>'待补件','contacting'=>'对接中','proposed'=>'提请确认','confirmed'=>'总站确认合作','declined'=>'总站终止对接'];
+}
+function msOrgSave(int $sid,int $uid): never {
+    if(!msCanManage()){http_response_code(403);exit('无权审核');}
+    msOrgSchema();
+    $id=(int)post('request_id');$row=q('SELECT service_code FROM media_service_requests WHERE id=? AND station_id=?',[$id,$sid])->fetch();
+    $type=$row?msOrgType($row['service_code']):'';
+    $stage=post('review_stage');$note=post('review_note');$next=post('review_next');
+    if($type===''||!isset(msOrgStages($type)[$stage])||$note===''||strlen($note)>3000||strlen($next)>1800)throw new InvalidArgumentException('请选择审核阶段并填写意见或依据');
+    global $db,$mysql;
+    $db->beginTransaction();
+    q('SELECT id FROM media_service_requests WHERE id=? AND station_id=?'.($mysql?' FOR UPDATE':''),[$id,$sid])->fetch();
+    $last=q('SELECT stage FROM media_org_reviews WHERE request_id=? ORDER BY id DESC LIMIT 1',[$id])->fetchColumn();
+    if(!admin()&&(in_array($stage,['approved','confirmed','declined'],true)||in_array($last,['approved','confirmed','declined'],true))){$db->rollBack();http_response_code(403);exit('总站终审阶段仅由总站处理');}
+    q('INSERT INTO media_org_reviews(request_id,stage,note,next_step,operator_id,created_at) VALUES(?,?,?,?,?,?)',[$id,$stage,$note,$next,$uid,date('Y-m-d H:i:s')]);
+    $db->commit();
+    flash('审核记录已保存');go('home',['services'=>'desk','service'=>$row['service_code']]);
+}
+function msOrgReviewForm(array $row): void {
+    $stages=msOrgStages(msOrgType($row['service_code']));
+    $history=q('SELECT r.*,u.username FROM media_org_reviews r LEFT JOIN users u ON u.id=r.operator_id WHERE r.request_id=? ORDER BY r.id DESC LIMIT 20',[$row['id']])->fetchAll();
+    echo '<h4>审核与跟进台账</h4>';
+    foreach($history as $event)echo '<p>'.e($event['created_at'].' · '.($stages[$event['stage']]??$event['stage']).' · '.($event['username']??'原账号').' · '.$event['note'].' · 下一步：'.$event['next_step']).'</p>';
+    if(!admin()&&in_array($history[0]['stage']??'', ['approved','confirmed','declined'],true))return;
+    echo '<form method="post" class="form">'.csrf().'<input type="hidden" name="action" value="ms_org_review"><input type="hidden" name="request_id" value="'.(int)$row['id'].'"><label>阶段 <select name="review_stage">';
+    foreach($stages as $code=>$label)if(admin()||!in_array($code,['approved','confirmed','declined'],true))echo '<option value="'.e($code).'">'.e($label).'</option>';
+    echo '</select></label><label>审核意见、确认依据或文件编号<textarea name="review_note" maxlength="1000" required></textarea></label><label>下一步行动<input name="review_next" maxlength="600"></label><button class="btn">追加审核记录</button></form>';
+}
+function msOrgFilters(string $filter,string $status): void {
+    echo '<form method="get" action="index.php#services"><input type="hidden" name="page" value="home"><input type="hidden" name="services" value="desk"><input type="hidden" name="station" value="'.e(nsCurrent()['code']).'"><label>类型 <select name="service"><option value="">全部</option>';
+    foreach(msCatalog() as $key=>$item)echo '<option value="'.e($key).'"'.($key===$filter?' selected':'').'>'.e($item[1]).'</option>';
+    echo '</select></label> <label>受理状态 <select name="status"><option value="">全部</option>';
+    foreach(msStates() as $key=>$label)echo '<option value="'.e($key).'"'.($key===$status?' selected':'').'>'.e($label).'</option>';
+    echo '</select></label> <button class="btn">筛选台账</button></form>';
 }

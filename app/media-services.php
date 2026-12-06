@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/policy-services.php';
 function msCatalog(): array {
     return [
       'joinchief'=>['报名','分站站长报名','有地方项目统筹与公共文化服务经验的申请人','负责本站运营、协调及交付复核。由总站核实、面谈、试岗后决定任免。','填写所在地区、相关经历、可核实案例、拟投入时间和首月计划；说明可能的利益冲突。'],
@@ -7,6 +8,8 @@ function msCatalog(): array {
       'linkcreator'=>['协作','本地创作者与自媒体协作','本地自媒体、工作室和创作者','登记选题共创、联合制作或渠道资源意向。','填写公开账号链接、地区、拟合作事项和可使用的素材范围。'],
       'linkmedia'=>['协作','地方媒体与融媒体机构协作','地方报刊、广播电视、新闻网站和融媒体机构','登记联合采编、作品交流或授权转载意向。','填写机构全称、公开官网、经办身份、审核分工和拟发布渠道。'],
       'linkgov'=>['协作','地方宣传与公共文化联络','地方宣传部门及相关公共文化单位授权经办人','登记公共文化选题、活动信息资源或联络需求。','填写单位全称、公开机构链接、对接事项和可公开范围；不要上传内部文件。'],
+      'policy'=>['公益','政策指引与公益项目咨询','社区、学校、公益组织及项目发起人','免费登记政策适配与公益服务需求，按实际资源评估；不承诺立项、拨款或行政审批。','说明地区、主体类型、所属行业、服务对象、已有条件和希望解决的问题。'],
+      'policybiz'=>['产业','政策方向产业协作咨询','企业、园区和具备条件的服务机构','登记内容制作、项目策划与产业协作需求；如承接，另行核实主体、费用、交付与验收。','说明主体、地区、项目背景、已有条件、交付需求和计划时间。'],
       'story'=>['公益','地方故事与非遗线索','居民、传承人、文化志愿者','提交人物、技艺或地方记忆。选题通过后，由编辑沟通采访和授权。','地点、人物、可核对的来源；可附已有素材链接。'],
       'impact'=>['公益','公益项目传播支持','公益组织、社区与志愿团队','申请案例梳理、公益传播策划建议或作品展示。根据项目资料、授权及编辑资源评估。','项目面向谁、已开展什么、有哪些可公开成果及素材。'],
       'creator'=>['公益','青年创作与志愿共创','青年创作者、高校社团及志愿者','登记创作方向，提交作品或参与地方故事征集的意向。具体活动以发布通知为准。','擅长的形式、希望参与的选题和可公开的作品链接。'],
@@ -81,6 +84,12 @@ function msAction(string $action): bool {
         go('home',['services'=>'desk']);
     }
     $key=post('service_code');$title=post('request_title');$contact=post('request_contact');$detail=post('request_detail');
+    if(in_array($key,['policy','policybiz'],true)){
+        $policy=policyFind(post('policy_key'));$mode=post('policy_mode');
+        if(!$policy||!in_array($mode,['public','industry'],true))throw new InvalidArgumentException('请选择有效的政策方向和服务类型');
+        $key=$mode==='industry'?'policybiz':'policy';
+        $detail='【政策方向】'.$policy['name']."\n【服务类型】".($mode==='industry'?'产业协作需求评估':'公益需求评估与政策信息指引')."\n【来源】".$policy['url']."\n".$detail;
+    }
     if(in_array($key,['joinchief','joinmedia'],true)&&$sid===nsMainId())throw new InvalidArgumentException('请先切换到拟报名的地方分站');
     if(!isset(msCatalog()[$key])||!$title||!$contact||!$detail||strlen($title)>450||strlen($contact)>180||strlen($detail)>5000)throw new InvalidArgumentException('请选择服务并填写有效的需求与联系方式');
     q('INSERT INTO media_service_requests(station_id,user_id,service_code,request_title,contact,detail,status,created_at) VALUES(?,?,?,?,?,?,?,?)',[$sid,$user['id'],$key,$title,$contact,$detail,'received',date('Y-m-d H:i:s')]);
@@ -96,10 +105,11 @@ function msRender(): void {
     <div class="section-title"><h2 id="services-title"><?=e(nsLabel(nsCurrent()))?> · 服务中心</h2></div>
     <p>提交地方故事、申请公益传播支持，或咨询内容制作与产业合作。申请按所选分站受理；未确定地区可选择全国总站。</p>
     <nav class="ms-tabs" aria-label="服务中心导航"><?php
-    $tabs=[''=>'服务目录','organization'=>'组织架构与报名','mine'=>'我的申请'];
+    $tabs=[''=>'服务目录','policy'=>'政策与项目服务','organization'=>'组织架构与报名','mine'=>'我的申请'];
     if(msCanManage())$tabs+=['desk'=>'受理工作台','report'=>'月度统计'];
     foreach($tabs as $tab=>$label):?><a class="<?=($mode===$tab?'is-active':'')?>" <?=($mode===$tab?'aria-current="page"':'')?> href="<?=e($url($tab===''?[]:['services'=>$tab]))?>"><?=e($label)?></a><?php endforeach;?></nav>
-    <?php if($mode==='organization'): msOrganization($url);
+    <?php if($mode==='policy'): policyWindow();
+    elseif($mode==='organization'): msOrganization($url);
     elseif($mode==='report'): msRenderReport();
     elseif($mode==='mine'||$mode==='desk'):
         $desk=$mode==='desk';$user=me();
@@ -133,6 +143,7 @@ function msRender(): void {
     elseif($mode==='apply'&&is_string($key)&&isset($catalog[$key])):[$type,$title,$audience,$offer,$requirements]=$catalog[$key];?>
       <article class="card"><h3><?=e($title)?></h3><p><?=e($requirements)?></p><p>联系方式供受理人员用于本次对接，不在网站公开展示。请勿提交证件号码或敏感附件。</p>
       <?php if(!me()):?><p>请先<a href="<?=e(u('login'))?>">登录</a>，再进入服务中心提交申请。</p><?php else:?><form class="form" method="post"><?=csrf()?><input type="hidden" name="action" value="ms_apply"><input type="hidden" name="service_code" value="<?=e($key)?>">
+        <?php if(in_array($key,['policy','policybiz'],true))policyApplyFields();?>
         <div class="field"><label>需求标题<input name="request_title" maxlength="150" required></label></div>
         <div class="field"><label>联系方式<input name="request_contact" maxlength="180" required></label></div>
         <div class="field"><label>需求说明<textarea name="request_detail" maxlength="1800" required></textarea></label></div><button class="btn">提交服务申请</button>

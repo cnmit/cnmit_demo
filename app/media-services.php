@@ -263,6 +263,32 @@ function msPartnerMatrix(callable $url): void {
     echo '<p>已取得确认依据的事项在融媒体工作台建档，填写合作单位、依据和下一步；对外发布另走总站审核。</p>';
 }
 
+function msSessionSchema(): void {
+    global $db,$mysql;
+    if(setting('media_session_schema','')==='1')return;
+    $db->exec('CREATE TABLE IF NOT EXISTS media_session_epochs(user_id INT PRIMARY KEY, epoch VARCHAR(64) NOT NULL)');
+    q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO settings(name,value) VALUES(?,?)',['media_session_schema','1']);
+}
+function msRotateSessionEpoch(int $uid): void {
+    if(!$uid)return;
+    q('DELETE FROM media_session_epochs WHERE user_id=?',[$uid]);
+    q('INSERT INTO media_session_epochs(user_id,epoch) VALUES(?,?)',[$uid,bin2hex(random_bytes(32))]);
+}
+function msSessionEpoch(int $uid): string {
+    msSessionSchema();
+    return (string)q('SELECT epoch FROM media_session_epochs WHERE user_id=?',[$uid])->fetchColumn();
+}
+function msSessionValid(): bool {
+    if(!isset($_SESSION['uid']))return false;
+    $uid=(int)$_SESSION['uid'];
+    $current=msSessionEpoch($uid);
+    if(!hash_equals($current,(string)($_SESSION['ms_epoch']??''))){
+        $_SESSION=[];
+        session_regenerate_id(true);
+        return false;
+    }
+    return true;
+}
 function msOrgType(string $code): string {
     $type=msCatalog()[$code][0]??'';
     return in_array($type,['报名','协作'],true)?$type:'';

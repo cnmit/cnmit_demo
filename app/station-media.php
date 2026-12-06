@@ -33,7 +33,7 @@ function smAction(string $action): bool {
             $member=(int)q('SELECT station_id FROM station_memberships WHERE user_id=?',[$uid])->fetchColumn();
             if($member&&$member!==$sid)throw new InvalidArgumentException('该账号属于另一分站，请先调整编辑分工');
         }
-        msOrgSchema();
+        msOrgSchema();msSessionSchema();
         $reason=post('officer_reason');if($reason===''||strlen($reason)>1500)throw new InvalidArgumentException('请填写任免依据或交接说明');
         $db->beginTransaction();
         global $mysql;
@@ -46,6 +46,7 @@ function smAction(string $action): bool {
             q('DELETE FROM station_memberships WHERE user_id=? AND station_id=?',[$uid,$sid]);
         }
         q('INSERT INTO station_officer_history(station_id,position,old_user_id,new_user_id,operator_id,reason,created_at) VALUES(?,?,?,?,?,?,?)',[$sid,$role,$prior,$uid,me()['id'],$reason,date('Y-m-d H:i:s')]);
+        foreach(array_unique([$prior,$uid]) as $affected)msRotateSessionEpoch($affected);
         logAction('分站岗位任命',"$sid $role $uid");$db->commit();
         flash('分站岗位已更新');go('admin',['tab'=>'stations','station'=>'cn','station_edit'=>$sid]);
     }

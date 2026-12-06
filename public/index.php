@@ -34,7 +34,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(($_SESSION['login_until']??0)>time())throw new Exception('请稍后再尝试登录');
   $a=q('SELECT * FROM users WHERE username=?',[post('username')])->fetch();
   if(!$a||!password_verify(post('password'),$a['password'])){$_SESSION['fails']=($_SESSION['fails']??0)+1;if($_SESSION['fails']>=5){$_SESSION['login_until']=time()+60;$_SESSION['fails']=0;}throw new Exception('账号或密码错误');}
-  session_regenerate_id(true);$_SESSION['uid']=$a['id'];unset($_SESSION['fails']);go(nsIsEditor()?'admin':'account');
+  session_regenerate_id(true);$_SESSION['uid']=$a['id'];$_SESSION['ms_epoch']=msSessionEpoch((int)$a['id']);unset($_SESSION['fails']);go(nsIsEditor()?'admin':'account');
  }elseif($action==='register'){
   if(strlen(post('username'))<3||strlen(post('username'))>100||strlen(post('password'))<12)throw new Exception('用户名3–100字节，密码至少12字符');
   if(q('SELECT id FROM users WHERE username=?',[post('username')])->fetch())throw new Exception('用户名已存在');

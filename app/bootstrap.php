@@ -12,7 +12,7 @@ function u(string $page='home',array $args=[]): string{if(function_exists('nsUrl
 function go(string $page,array $args=[]): never{header('Location: '.u($page,$args));exit;}
 function csrf(): string {return '<input type="hidden" name="csrf" value="'.e($_SESSION['csrf']??=bin2hex(random_bytes(32))).'">';}
 function verify(): void {if(!isset($_SESSION['csrf'])||!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??''))){http_response_code(403);exit('请求校验失败');}}
-function me(): ?array {return isset($_SESSION['uid']) ? (q('SELECT id,username,role FROM users WHERE id=?',[$_SESSION['uid']])->fetch()?:null):null;}
+function me(): ?array {if(function_exists('msSessionValid')&&!msSessionValid())return null;return isset($_SESSION['uid']) ? (q('SELECT id,username,role FROM users WHERE id=?',[$_SESSION['uid']])->fetch()?:null):null;}
 function admin(): bool{return (me()['role']??'')==='admin';}
 function requireAdmin(): void {if(!admin()){http_response_code(403);exit('请先以管理员身份登录');}}
 function post(string $key): string{return trim((string)($_POST[$key]??''));}

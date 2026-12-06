@@ -17,6 +17,10 @@ function msSchema(): void {
         $db->exec('CREATE TABLE IF NOT EXISTS media_service_responses(request_id INT PRIMARY KEY, operator_id INT NOT NULL, responded_at VARCHAR(25) NOT NULL)');
         q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO settings(name,value) VALUES(?,?)',['media_response_schema','1']);
     }
+    if(setting('media_delivery_schema','')!=='1'){
+        $db->exec('CREATE TABLE IF NOT EXISTS media_service_deliveries(request_id INT PRIMARY KEY, due_date VARCHAR(10) NULL, acceptance_date VARCHAR(10) NULL, result VARCHAR(20) NOT NULL, operator_id INT NOT NULL, updated_at VARCHAR(25) NOT NULL)');
+        q(($mysql?'INSERT IGNORE':'INSERT OR IGNORE').' INTO settings(name,value) VALUES(?,?)',['media_delivery_schema','1']);
+    }
     if(setting('media_service_schema','')==='1')return;
     $id=$mysql?'INT AUTO_INCREMENT PRIMARY KEY':'INTEGER PRIMARY KEY AUTOINCREMENT';
     $db->exec("CREATE TABLE IF NOT EXISTS media_service_requests(id $id, station_id INT NOT NULL,user_id INT NOT NULL,service_code VARCHAR(20) NOT NULL,request_title VARCHAR(150) NOT NULL,contact VARCHAR(180) NOT NULL,detail TEXT NOT NULL,status VARCHAR(20) NOT NULL,created_at VARCHAR(25) NOT NULL)");
@@ -24,7 +28,7 @@ function msSchema(): void {
 }
 function msCanManage(): bool {return admin()||(nsIsEditor()&&(int)(smOfficer()['station_id']??0)===(int)nsCurrent()['id']);}
 function msAction(string $action): bool {
-    if(!in_array($action,['ms_apply','ms_status','ms_export','ms_response'],true))return false;
+    if(!in_array($action,['ms_apply','ms_status','ms_export','ms_response','ms_delivery'],true))return false;
     $sid=(int)nsCurrent()['id'];$user=me();
     if(!$user||(!(int)nsCurrent()['enabled']&&!admin())){http_response_code(403);exit('当前无法办理');}
     msSchema();
@@ -37,6 +41,20 @@ function msAction(string $action): bool {
         $file=fopen('php://output','w');
         foreach(msMonthlyRows($month) as $row)fputcsv($file,array_map('msCsvCell',$row),',','"','');
         fclose($file);exit;
+    }
+    if($action==='ms_delivery'){
+        if(!msCanManage()){http_response_code(403);exit('无权办理');}
+        $id=(int)post('request_id');
+        if(!q('SELECT id FROM media_service_requests WHERE id=? AND station_id=?',[$id,$sid])->fetch())throw new InvalidArgumentException('申请不存在');
+        $due=msDeliveryDate(post('due_date'));$actual=msDeliveryDate(post('acceptance_date'));$result=post('acceptance_result');
+        if(!isset(msDeliveryResults()[$result])||($result==='pending'&&$actual!==null)||($result!=='pending'&&($due===null||$actual===null||$actual>date('Y-m-d'))))throw new InvalidArgumentException('已有验收结论时，请填写约定交付日和不晚于今天的实际验收日；待验收时实际验收日应留空');
+        global $db;
+        $db->beginTransaction();
+        q('DELETE FROM media_service_deliveries WHERE request_id=?',[$id]);
+        q('INSERT INTO media_service_deliveries(request_id,due_date,acceptance_date,result,operator_id,updated_at) VALUES(?,?,?,?,?,?)',[$id,$due,$actual,$result,$user['id'],date('Y-m-d H:i:s')]);
+        logAction('更新交付验收',"$sid/$id/$result/".($due??'-').'/'.($actual??'-'));
+        $db->commit();
+        flash('交付与验收记录已保存');go('home',['services'=>'desk']);
     }
     if($action==='ms_response'){
         if(!msCanManage()){http_response_code(403);exit('无权办理');}
@@ -75,11 +93,17 @@ function msRender(): void {
           <p>请使用有权限的账号<a href="<?=e(u('login'))?>">登录</a>后查看。</p>
         <?php else:
             msSchema();
-            $rows=$desk?q('SELECT r.*,f.responded_at FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id WHERE r.station_id=? ORDER BY r.id DESC LIMIT 100',[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
+            $rows=$desk?q('SELECT r.*,f.responded_at,d.due_date,d.acceptance_date,d.result AS acceptance_result FROM media_service_requests r LEFT JOIN media_service_responses f ON f.request_id=r.id LEFT JOIN media_service_deliveries d ON d.request_id=r.id WHERE r.station_id=? ORDER BY r.id DESC LIMIT 100',[nsCurrent()['id']])->fetchAll():q('SELECT id,service_code,request_title,status,created_at FROM media_service_requests WHERE user_id=? ORDER BY id DESC LIMIT 100',[$user['id']])->fetchAll();
             if(!$rows)echo '<p>暂无服务申请。</p>';
             foreach($rows as $row):?>
               <article class="card"><h3><?=e($row['request_title'])?></h3><p><?=e($catalog[$row['service_code']][1]??'服务')?> · <?=e(msStates()[$row['status']]??'')?> · 编号 <?=(int)$row['id']?></p>
               <?php if($desk):?><p><?=nl2br(e($row['detail']))?></p><p>联系方式：<?=e($row['contact'])?></p>
+              <form method="post" class="form" aria-label="交付与验收"><?=csrf()?><input type="hidden" name="action" value="ms_delivery"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>">
+                <h4>交付与验收</h4><label>约定交付日 <input type="date" name="due_date" value="<?=e($row['due_date']??'')?>"></label>
+                <label>实际验收日 <input type="date" name="acceptance_date" max="<?=e(date('Y-m-d'))?>" value="<?=e($row['acceptance_date']??'')?>"></label>
+                <label>验收结论 <select name="acceptance_result"><?php foreach(msDeliveryResults() as $code=>$label):?><option value="<?=e($code)?>" <?=($row['acceptance_result']??'pending')===$code?'selected':''?>><?=e($label)?></option><?php endforeach;?></select></label>
+                <button class="btn">保存交付与验收</button>
+              </form>
               <p>首次人工响应：<?=e($row['responded_at']??'未登记')?></p>
               <?php if(!$row['responded_at']):?><form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_response"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><button class="btn">已联系申请人，登记首次响应</button></form><?php endif;?>
               <form method="post"><?=csrf()?><input type="hidden" name="action" value="ms_status"><input type="hidden" name="request_id" value="<?=(int)$row['id']?>"><label>受理状态 <select name="request_status"><?php foreach(msStates() as $k=>$v):?><option value="<?=e($k)?>" <?=$k===$row['status']?'selected':''?>><?=e($v)?></option><?php endforeach;?></select></label> <button class="btn">保存状态</button></form><?php endif;?></article>
@@ -143,6 +167,15 @@ function msRenderReport(): void {
     <?php foreach($rows as $row):?><tr><?php foreach($row as $value):?><td><?=e((string)$value)?></td><?php endforeach;?></tr><?php endforeach;?>
     </tbody></table></div>
     <form method="post" action="<?=e($url)?>"><?=csrf()?><input type="hidden" name="action" value="ms_export"><button class="btn">导出统计 CSV</button></form>
-    <p>公益成果、实际回款、交付验收、跨站协作及整改数据：尚未接入台账，本表不统计。</p>
+    <p>公益成果、实际回款、交付验收率、跨站协作及整改数据：本表暂不统计。单笔交付与验收记录可在受理工作台维护。</p>
     <?php
+}
+
+function msDeliveryResults(): array {return ['pending'=>'待验收','passed'=>'通过','rework'=>'需返工','failed'=>'未通过'];}
+function msDeliveryDate(string $value): ?string {
+    if($value==='')return null;
+    if(!preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D',$value))throw new InvalidArgumentException('日期格式应为 YYYY-MM-DD');
+    [$y,$m,$d]=array_map('intval',explode('-',$value));
+    if(!checkdate($m,$d,$y))throw new InvalidArgumentException('日期无效');
+    return $value;
 }

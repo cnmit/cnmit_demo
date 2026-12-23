@@ -9,9 +9,10 @@ def patch(body, before, after):
     return body.replace(before,after,1)
 
 def index_page(body):
+    body=body.replace('href="/assets/rural.css?v=1"', 'href="/assets/rural.css?v=2"')
     for before,after in [
         ("$cats=categories();","require_once dirname(__DIR__).'/app/rural.php';\n$cats=categories();"),
-        ('</head>', '<link rel="stylesheet" href="/assets/rural.css?v=1"></head>'),
+        ('</head>', '<link rel="stylesheet" href="/assets/rural.css?v=2"></head>'),
         ('<h3>专题栏目</h3></div>', '<h3>专题栏目</h3></div><?php ruralTeaser();?>'),
         ("<?php elseif($page==='category'||$page==='search'):",
          "<?php elseif($page==='category' && $id>0 && $id===ruralId() && ruralCategory()): ruralPage(ruralCategory());?>\n<?php elseif($page==='category'||$page==='search'):"),

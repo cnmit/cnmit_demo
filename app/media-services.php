@@ -91,7 +91,8 @@ function msAction(string $action): bool {
         $detail='【政策方向】'.$policy['name']."\n【服务类型】".($mode==='industry'?'产业协作需求评估':'公益需求评估与政策信息指引')."\n【来源】".$policy['url']."\n".$detail;
     }
     if(in_array($key,['joinchief','joinmedia'],true)&&$sid===nsMainId())throw new InvalidArgumentException('请先切换到拟报名的地方分站');
-    if(!isset(msCatalog()[$key])||!$title||!$contact||!$detail||strlen($title)>450||strlen($contact)>180||strlen($detail)>5000)throw new InvalidArgumentException('请选择服务并填写有效的需求与联系方式');
+    if(!isset(msCatalog()[$key])||!$title||!$contact||!$detail||strlen($title)>450||strlen($contact)>180||strlen($detail)+(function_exists('wyRequest') && wyRequest($key)?strlen("【舞韵大地专题】\n"):0)>5000)throw new InvalidArgumentException('请选择服务并填写有效的需求与联系方式');
+    if(function_exists('wyRequest') && wyRequest($key))$detail="【舞韵大地专题】\n".$detail;
     q('INSERT INTO media_service_requests(station_id,user_id,service_code,request_title,contact,detail,status,created_at) VALUES(?,?,?,?,?,?,?,?)',[$sid,$user['id'],$key,$title,$contact,$detail,'received',date('Y-m-d H:i:s')]);
     flash('服务申请已提交，可在我的申请查看进度');go('home',['services'=>'mine']);
 }
@@ -142,9 +143,11 @@ function msRender(): void {
         endif;
     elseif($mode==='apply'&&is_string($key)&&isset($catalog[$key])):[$type,$title,$audience,$offer,$requirements]=$catalog[$key];?>
       <article class="card"><h3><?=e($title)?></h3><p><?=e($requirements)?></p><p>联系方式供受理人员用于本次对接，不在网站公开展示。请勿提交证件号码或敏感附件。</p>
-      <?php if(!me()):?><p>请先<a href="<?=e(($_GET['policy']??'')==='rural' && function_exists('ruralLogin')?ruralLogin($key):u('login'))?>">登录</a>，再进入服务中心提交申请。</p><?php else:?><form class="form" method="post"><?=csrf()?><input type="hidden" name="action" value="ms_apply"><input type="hidden" name="service_code" value="<?=e($key)?>">
+      <?php $dance=function_exists('wyRequest') && wyRequest($key);
+      if($dance):?><p><strong>舞韵大地专题 · <?=e(nsLabel(nsCurrent()))?></strong>　请注明舞队和活动地点。服务登记不代办展演报名。</p><?php endif;?>
+      <?php if(!me() && $dance):?><p>请先<a href="<?=e(u('login',['wuyun'=>$key]))?>">登录后继续办理</a>。</p><?php elseif(!me()):?><p>请先<a href="<?=e(($_GET['policy']??'')==='rural' && function_exists('ruralLogin')?ruralLogin($key):u('login'))?>">登录</a>，再进入服务中心提交申请。</p><?php else:?><form class="form" method="post"><?=csrf()?><input type="hidden" name="action" value="ms_apply"><input type="hidden" name="service_code" value="<?=e($key)?>">
         <?php if(in_array($key,['policy','policybiz'],true))policyApplyFields();?>
-        <div class="field"><label>需求标题<input name="request_title" maxlength="150" required></label></div>
+        <div class="field"><label>需求标题<input name="request_title" maxlength="150" placeholder="<?=$dance?'填写舞队名称和具体需求':'填写需求标题'?>" required></label></div>
         <div class="field"><label>联系方式<input name="request_contact" maxlength="180" required></label></div>
         <div class="field"><label>需求说明<textarea name="request_detail" maxlength="1800" required></textarea></label></div><button class="btn">提交服务申请</button>
       </form><?php endif;?></article>

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/wuyun.php';
 
 // Keep the binding stable across renames and sites with custom category IDs.
 function ruralId(): int {
@@ -87,7 +88,7 @@ function ruralPage(array $category): void {
                 <p>从收获当天写起。跟着一筐果子走过分拣、包装和运输，问问农户，哪一步最费心？哪一处改变让大家真正受益？</p>
             </aside>
         </section>
-        <?php if ($stories): ?>
+        <?php wyTeaser(); if ($stories): ?>
         <header><h3><?=$national?'全国选读':'乡村故事'?></h3>
             <?php if ($national): ?><a href="<?=e(u('category',['station'=>'cn','id'=>$category['id']]))?>">全国总站 →</a><?php endif;?>
         </header>

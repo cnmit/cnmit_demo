@@ -63,3 +63,9 @@ node --check public/assets/editor.js
 全新安装需在站点数据库配置完成后执行 `php tools/rural-category.php`。绑定按实际栏目编号保存，重复执行不新增栏目。已有 cn 站点从单独解压的候选目录运行 `python3 tools/upgrade-rural.py /www/wwwroot/cn.315credit.org`，先备份和检查模板，再增量切换、检查线上路径。若失败自动恢复模板，保留新增栏目和投稿，修正后可重试。
 
 编辑在后台选择「乡村振兴」，或给其他栏目已核实的相关稿件加「乡村振兴」标签。标题含该词的已发布作品也会归集。只显示已启用地区的公开内容，分站无稿时单列全国选读。公益和产业需求沿用政策方向 rural 的受理、交付及验收流程。执行 `python3 tests/rural.py`、`php tests/rural.php` 检查增量更新及表单分类。
+
+## 大地流彩 · 和美中国·舞韵大地
+
+专题路径为 `/cn/wuyun/`，切换地区保留专题。首页、文化中国、体育中国、乡村振兴和站内相关搜索提供入口。专题收录标题或标签含「舞韵大地」的已发布稿件，专题投稿默认带「舞韵大地,乡村振兴」标签。分站沿用原有内容可见范围，公益传播和活动记录需求保留专题来源。本站不办理活动选拔报名。
+
+已启用乡村振兴的生产站从独立候选目录运行 `python3 tools/upgrade-wuyun.py /www/wwwroot/cn.315credit.org`。安装器按模板增量更新，备份旧文件并核验所有开放地区，无数据库迁移。测试命令为 `python3 tests/wuyun.py` 与 `php tests/wuyun.php`。

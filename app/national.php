@@ -73,7 +73,7 @@ function nsUrlArgs(string $page, array $args): array
 }
 function nsSwitchUrl(array $station): string
 {
-    $page = in_array($_GET['page'] ?? '', ['home','category','search'], true) ? $_GET['page'] : 'home';
+    $page = in_array($_GET['page'] ?? '', ['home','category','search','wuyun'], true) ? $_GET['page'] : 'home';
     $args = ['station'=>$station['code']];
     if ($page === 'category') $args['id'] = max(0, (int)($_GET['id'] ?? 0));
     if ($page === 'search') $args['q'] = is_string($_GET['q'] ?? null) ? $_GET['q'] : '';

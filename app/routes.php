@@ -37,7 +37,7 @@ function storyDecodePath(string $path): ?array
             $value=rawurldecode(array_shift($parts));
             if(in_array($kind,['articles','categories'],true)){$args['page']=$kind==='articles'?'detail':'category';$args['id']=$value;}
             else $args[$kind]=$value;
-        } elseif(in_array($kind,['search','submit','login','register','account','admin','edit','setup','institution'],true))$args['page']=$kind;
+        } elseif(in_array($kind,['wuyun','search','submit','login','register','account','admin','edit','setup','institution'],true))$args['page']=$kind;
         else return null;
     }
     if($parts&&array_shift($parts)!=='filter')return null;

@@ -142,7 +142,7 @@ function msRender(): void {
         endif;
     elseif($mode==='apply'&&is_string($key)&&isset($catalog[$key])):[$type,$title,$audience,$offer,$requirements]=$catalog[$key];?>
       <article class="card"><h3><?=e($title)?></h3><p><?=e($requirements)?></p><p>联系方式供受理人员用于本次对接，不在网站公开展示。请勿提交证件号码或敏感附件。</p>
-      <?php if(!me()):?><p>请先<a href="<?=e(u('login'))?>">登录</a>，再进入服务中心提交申请。</p><?php else:?><form class="form" method="post"><?=csrf()?><input type="hidden" name="action" value="ms_apply"><input type="hidden" name="service_code" value="<?=e($key)?>">
+      <?php if(!me()):?><p>请先<a href="<?=e(($_GET['policy']??'')==='rural' && function_exists('ruralLogin')?ruralLogin($key):u('login'))?>">登录</a>，再进入服务中心提交申请。</p><?php else:?><form class="form" method="post"><?=csrf()?><input type="hidden" name="action" value="ms_apply"><input type="hidden" name="service_code" value="<?=e($key)?>">
         <?php if(in_array($key,['policy','policybiz'],true))policyApplyFields();?>
         <div class="field"><label>需求标题<input name="request_title" maxlength="150" required></label></div>
         <div class="field"><label>联系方式<input name="request_contact" maxlength="180" required></label></div>

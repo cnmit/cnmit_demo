@@ -57,3 +57,9 @@ node --check public/assets/editor.js
 ```
 
 `tests/national.py` 需要 PHP 8.1+、PDO SQLite；可设置 `PHP=/path/to/php`。测试使用临时数据库及会话目录，不触及生产数据。
+
+## 乡村振兴栏目
+
+全新安装需在站点数据库配置完成后执行 `php tools/rural-category.php`。绑定按实际栏目编号保存，重复执行不新增栏目。已有 cn 站点从单独解压的候选目录运行 `python3 tools/upgrade-rural.py /www/wwwroot/cn.315credit.org`，先备份和检查模板，再增量切换、检查线上路径。若失败自动恢复模板，保留新增栏目和投稿，修正后可重试。
+
+编辑在后台选择「乡村振兴」，或给其他栏目已核实的相关稿件加「乡村振兴」标签。标题含该词的已发布作品也会归集。只显示已启用地区的公开内容，分站无稿时单列全国选读。公益和产业需求沿用政策方向 rural 的受理、交付及验收流程。执行 `python3 tests/rural.py`、`php tests/rural.php` 检查增量更新及表单分类。
